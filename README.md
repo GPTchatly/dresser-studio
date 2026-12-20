@@ -1,5 +1,7 @@
 # Dresser Studio
 
+[Free dresser app](https://dresser.gptchatly.com/)
+
 A sewing pattern editor and fitting room that runs entirely in the browser. Import or draw pattern pieces, sew their
 edges together, choose a fabric and drape the garment on an adjustable mannequin. The cloth is simulated on the
 visitor's own graphics card (WebGPU), so the site is a set of static files: no server code, no accounts, no uploads.
