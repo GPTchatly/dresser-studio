@@ -1,0 +1,9 @@
+{
+  "name": "dresser-import-rendering-test-dependency",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Optional platform-specific canvas engine for the explicit Dresser importer integration suite; not needed by the app or main offline tests.",
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1"
+  }
+}

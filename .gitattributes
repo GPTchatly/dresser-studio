@@ -1,0 +1,3 @@
+# The vendored nedo-web-sim stays byte for byte as upstream published it (vendor/nedo-web-sim/UPSTREAM.sha256):
+# git must not convert its line endings on checkout or commit.
+vendor/nedo-web-sim/** -text

@@ -1,0 +1,132 @@
+{
+  "note": "The first default dress cut (template long-dress-1 until the 2026-12-16 redraft). Kept because the local-engine references in tests/fixtures/patch-vectors (p1, p2: scene \"dress-v1\") were recorded on it, and because every seam of it joins equal pattern heights (a garment drawn in one frame).",
+  "pieces": [
+    {
+      "id": "dress-front",
+      "name": "Dress front",
+      "side": "front",
+      "seamAllowanceMm": 10,
+      "color": "#ffffff",
+      "symmetry": true,
+      "points": [
+        { "x": -165, "y": 1320 },
+        { "x": -125, "y": 1320 },
+        { "x": 0, "y": 1240 },
+        { "x": 125, "y": 1320 },
+        { "x": 165, "y": 1320 },
+        { "x": 250, "y": 1230 },
+        { "x": 210, "y": 1090 },
+        { "x": 280, "y": 850 },
+        { "x": 350, "y": 520 },
+        { "x": 420, "y": 230 },
+        { "x": 0, "y": 220 },
+        { "x": -420, "y": 230 },
+        { "x": -350, "y": 520 },
+        { "x": -280, "y": 850 },
+        { "x": -210, "y": 1090 },
+        { "x": -250, "y": 1230 }
+      ],
+      "placement3D": { "positionMm": [0,770,160], "rotationDeg": [0,0,0], "curvature": { "axis": "x", "amount": 0.22 } }
+    },
+    {
+      "id": "left-strap",
+      "name": "Left strap",
+      "side": "front",
+      "seamAllowanceMm": 6,
+      "color": "#ffffff",
+      "points": [
+        { "x": -165, "y": 1580 },
+        { "x": -125, "y": 1580 },
+        { "x": -125, "y": 1320 },
+        { "x": -165, "y": 1320 }
+      ],
+      "placement3D": { "positionMm": [-145,1360,0], "rotationDeg": [0,0,0], "curvature": { "axis": "y", "amount": 0.05 } }
+    },
+    {
+      "id": "right-strap",
+      "name": "Right strap",
+      "side": "front",
+      "seamAllowanceMm": 6,
+      "color": "#ffffff",
+      "points": [
+        { "x": 125, "y": 1580 },
+        { "x": 165, "y": 1580 },
+        { "x": 165, "y": 1320 },
+        { "x": 125, "y": 1320 }
+      ],
+      "placement3D": { "positionMm": [145,1360,0], "rotationDeg": [0,0,0], "curvature": { "axis": "y", "amount": 0.05 } }
+    },
+    {
+      "id": "back-bodice",
+      "name": "Back bodice",
+      "side": "back",
+      "seamAllowanceMm": 10,
+      "color": "#ffffff",
+      "symmetry": true,
+      "points": [
+        { "x": -165, "y": 1320 },
+        { "x": -125, "y": 1320 },
+        { "x": 0, "y": 1300 },
+        { "x": 125, "y": 1320 },
+        { "x": 165, "y": 1320 },
+        { "x": 220, "y": 1230 },
+        { "x": 185, "y": 1090 },
+        { "x": 0, "y": 1090 },
+        { "x": -185, "y": 1090 },
+        { "x": -220, "y": 1230 }
+      ],
+      "placement3D": { "positionMm": [0,1205,-140], "rotationDeg": [0,180,0], "curvature": { "axis": "x", "amount": -0.2 } }
+    },
+    {
+      "id": "left-back-skirt",
+      "name": "Left back skirt",
+      "side": "back",
+      "seamAllowanceMm": 10,
+      "color": "#ffffff",
+      "points": [
+        { "x": -185, "y": 1090 },
+        { "x": 0, "y": 1090 },
+        { "x": 0, "y": 220 },
+        { "x": -420, "y": 230 },
+        { "x": -350, "y": 520 },
+        { "x": -260, "y": 850 }
+      ],
+      "placement3D": { "positionMm": [-120,655,-160], "rotationDeg": [0,180,0], "curvature": { "axis": "x", "amount": -0.18 } }
+    },
+    {
+      "id": "right-back-skirt",
+      "name": "Right back skirt",
+      "side": "back",
+      "seamAllowanceMm": 10,
+      "color": "#ffffff",
+      "points": [
+        { "x": 0, "y": 1090 },
+        { "x": 185, "y": 1090 },
+        { "x": 260, "y": 850 },
+        { "x": 350, "y": 520 },
+        { "x": 420, "y": 230 },
+        { "x": 0, "y": 220 }
+      ],
+      "placement3D": { "positionMm": [120,655,-160], "rotationDeg": [0,180,0], "curvature": { "axis": "x", "amount": -0.18 } }
+    }
+  ],
+  "seamLinks": [
+    { "id": "strap-l-front", "fromPieceId": "left-strap", "toPieceId": "dress-front", "fromEdge": 2, "toEdge": 0, "reverse": true, "color": "#b69464" },
+    { "id": "strap-l-back", "fromPieceId": "left-strap", "toPieceId": "back-bodice", "fromEdge": 0, "toEdge": 0, "color": "#b69464" },
+    { "id": "strap-r-front", "fromPieceId": "right-strap", "toPieceId": "dress-front", "fromEdge": 2, "toEdge": 3, "reverse": true, "color": "#b69464" },
+    { "id": "strap-r-back", "fromPieceId": "right-strap", "toPieceId": "back-bodice", "fromEdge": 0, "toEdge": 3, "color": "#b69464" },
+    { "id": "bodice-r-upper", "fromPieceId": "dress-front", "toPieceId": "back-bodice", "fromEdge": 4, "toEdge": 4, "color": "#497f78" },
+    { "id": "bodice-r-waist", "fromPieceId": "dress-front", "toPieceId": "back-bodice", "fromEdge": 5, "toEdge": 5, "color": "#497f78" },
+    { "id": "bodice-l-upper", "fromPieceId": "dress-front", "toPieceId": "back-bodice", "fromEdge": 15, "toEdge": 9, "color": "#497f78" },
+    { "id": "bodice-l-waist", "fromPieceId": "dress-front", "toPieceId": "back-bodice", "fromEdge": 14, "toEdge": 8, "color": "#497f78" },
+    { "id": "skirt-r-hip", "fromPieceId": "dress-front", "toPieceId": "right-back-skirt", "fromEdge": 6, "toEdge": 1, "color": "#497f78" },
+    { "id": "skirt-r-knee", "fromPieceId": "dress-front", "toPieceId": "right-back-skirt", "fromEdge": 7, "toEdge": 2, "color": "#497f78" },
+    { "id": "skirt-r-hem", "fromPieceId": "dress-front", "toPieceId": "right-back-skirt", "fromEdge": 8, "toEdge": 3, "color": "#497f78" },
+    { "id": "skirt-l-hip", "fromPieceId": "dress-front", "toPieceId": "left-back-skirt", "fromEdge": 13, "toEdge": 5, "color": "#497f78" },
+    { "id": "skirt-l-knee", "fromPieceId": "dress-front", "toPieceId": "left-back-skirt", "fromEdge": 12, "toEdge": 4, "color": "#497f78" },
+    { "id": "skirt-l-hem", "fromPieceId": "dress-front", "toPieceId": "left-back-skirt", "fromEdge": 11, "toEdge": 3, "color": "#497f78" },
+    { "id": "back-waist-l", "fromPieceId": "back-bodice", "toPieceId": "left-back-skirt", "fromEdge": 7, "toEdge": 0, "reverse": true, "color": "#8b78af" },
+    { "id": "back-waist-r", "fromPieceId": "back-bodice", "toPieceId": "right-back-skirt", "fromEdge": 6, "toEdge": 0, "reverse": true, "color": "#8b78af" },
+    { "id": "back-center", "fromPieceId": "left-back-skirt", "toPieceId": "right-back-skirt", "fromEdge": 1, "toEdge": 5, "reverse": true, "color": "#8b78af" }
+  ]
+}

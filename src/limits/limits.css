@@ -1,0 +1,25 @@
+/* ONLINE: the usage indicator, panel and banners, in the workspace's own palette (App.css). */
+.usage-panel { position: relative; background: var(--card); width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); overflow: auto; border-radius: 6px; padding: 24px; box-shadow: var(--shadow-deep); font-size: var(--t-body); line-height: 1.55; color: var(--ink); }
+.usage-panel h2 { font-size: 1.25rem; font-weight: 650; letter-spacing: -.01em; margin: 0 34px 14px 0; }
+.usage-panel h3 { font-size: var(--t-strong); font-weight: 600; margin: 16px 0 6px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.usage-panel p { margin: 8px 0; }
+.usage-close { position: absolute; right: 14px; top: 16px; }
+.usage-bars { display: grid; gap: 8px; }
+.usage-bar { display: grid; grid-template-columns: 150px 1fr 44px; align-items: center; gap: 10px; }
+.usage-bar meter { width: 100%; height: 10px; }
+.usage-bar strong { text-align: right; font-weight: 600; }
+.usage-fine { font-size: var(--t-small); color: var(--muted); }
+.usage-state { background: var(--amber-tint); color: var(--amber); border-radius: var(--r); padding: 9px 11px; }
+.usage-list { list-style: none; margin: 0; padding: 0; }
+.usage-list li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; }
+.usage-list li + li { border-top: 1px solid var(--line-soft); }
+.usage-list strong { font-weight: 600; text-align: right; }
+.limits-banners { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 170; display: flex; flex-direction: column; gap: 6px; width: min(660px, calc(100vw - 24px)); font-family: var(--sans); }
+.limits-banner { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r); font-size: var(--t-body); line-height: 1.45; box-shadow: var(--shadow); border: 1px solid; }
+.limits-banner > span { flex: 1; }
+.limits-banner.wait { background: var(--amber-tint); color: var(--amber); border-color: var(--amber-line); }
+.limits-banner.ask { background: var(--card); color: var(--ink); border-color: var(--amber-line); }
+.limits-banner.saving { background: var(--amber-tint); color: var(--amber); border-color: var(--amber-line); }
+.limits-banner.calm { background: var(--blue-tint); color: var(--blue); border-color: #9fb0c3; }
+.limits-banner .icon-button { width: 26px; height: 26px; color: inherit; }
+@media (max-width: 760px) { .usage-bar { grid-template-columns: 110px 1fr 40px; } }

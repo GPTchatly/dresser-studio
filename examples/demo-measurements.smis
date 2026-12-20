@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<smis>
+  <!-- Synthetic example using SeamlyMe individual measurement identifiers. -->
+  <version>0.3.4</version>
+  <read-only>false</read-only>
+  <notes>Synthetic Dresser import example; not a real person's measurements.</notes>
+  <unit>cm</unit>
+  <pm_system>0</pm_system>
+  <personal><family-name>Example</family-name><given-name>Demo</given-name><birth-date>1800-01-01</birth-date><gender>female</gender><email/></personal>
+  <body-measurements>
+    <m name="height" value="170"/>
+    <m name="bust_circ" value="92"/>
+    <m name="lowbust_circ" value="78"/>
+    <m name="waist_circ" value="72"/>
+    <m name="hip_circ" value="98"/>
+    <m name="shoulder_tip_to_shoulder_tip_f" value="38"/>
+    <m name="leg_crotch_to_floor" value="78"/>
+    <m name="arm_upper_circ" value="29"/>
+    <m name="leg_thigh_upper_circ" value="56"/>
+    <m name="@half_bust" value="bust_circ / 2"/>
+  </body-measurements>
+</smis>

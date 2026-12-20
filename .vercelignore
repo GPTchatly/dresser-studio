@@ -1,0 +1,19 @@
+# ONLINE: what a Vercel CLI deployment never uploads. The project folder may hold a .env file
+# that is not this site's; the build reads none (vite.config.ts, envDir: false). Git deployments send only what git
+# tracks, and .gitignore covers these too.
+.env
+.env.*
+.envrc
+.aws/
+.ssh/
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.tsbuildinfo
+.vercel
+.build-report
+.test-build
+# The default dress redraft's Node scripts and their sheets: local tools, never needed by the build.
+tools/pattern-redraft

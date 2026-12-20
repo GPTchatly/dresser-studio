@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pattern>
+  <!-- Synthetic interchange fixture based on the documented native XML schema. -->
+  <version>0.6.1</version>
+  <unit>cm</unit>
+  <description>Dresser import example: a 250 by 600 mm panel at bust 92 cm.</description>
+  <notes>Not a production garment. Demonstrates point, formula, cubic and modeling-node import.</notes>
+  <measurements>demo-measurements.vit</measurements>
+  <increments><increment name="#panel_length" formula="60" description="Panel length"/></increments>
+  <draw name="Demo panel">
+    <calculation>
+      <point id="1" type="single" name="A" x="0" y="0" mx="0" my="0"/>
+      <point id="2" type="endLine" name="B" basePoint="1" length="bust_circ / 4 + 2" angle="0" mx="0" my="0"/>
+      <point id="3" type="endLine" name="C" basePoint="2" length="#panel_length" angle="270" mx="0" my="0"/>
+      <point id="4" type="pointOfIntersection" name="D" firstPoint="1" secondPoint="3" mx="0" my="0"/>
+      <spline id="5" type="simpleInteractive" point1="1" point4="2" angle1="270" angle2="270" length1="4" length2="4"/>
+    </calculation>
+    <modeling>
+      <point id="11" idObject="1" type="modeling" inUse="true"/>
+      <point id="12" idObject="2" type="modeling" inUse="true"/>
+      <point id="13" idObject="3" type="modeling" inUse="true"/>
+      <point id="14" idObject="4" type="modeling" inUse="true"/>
+      <spline id="15" idObject="5" type="modelingSpline" inUse="true"/>
+    </modeling>
+    <details>
+      <detail id="20" name="Native demo panel" closed="1" seamAllowance="1" width="1" version="2" mx="0" my="0">
+        <nodes><node idObject="11" type="NodePoint"/><node idObject="15" type="NodeSpline" reverse="0"/><node idObject="12" type="NodePoint"/><node idObject="13" type="NodePoint"/><node idObject="14" type="NodePoint"/></nodes>
+      </detail>
+    </details>
+    <groups/>
+  </draw>
+</pattern>

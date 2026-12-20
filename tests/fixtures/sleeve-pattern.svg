@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="362.215mm" height="639.498mm"
+ viewBox="0 0 1369.59 2417.59"
+ xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"  version="1.2" baseProfile="tiny">
+<title>Pattern</title>
+<desc>Sample dress pattern with a sleeve, at physical size.</desc>
+<defs>
+</defs>
+<g fill="none" stroke="black" stroke-width="1" fill-rule="evenodd" stroke-linecap="square" stroke-linejoin="bevel" >
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,37.7953,37.7953)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,37.7953,37.7953)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+<path vector-effect="none" fill-rule="nonzero" d="M6392.63,5852.97 L6400.07,5851.9 L6414.64,5848.78 L6428.8,5844.56 L6442.53,5839.35 L6455.81,5833.27 L6468.6,5826.44 L6486.89,5815.06 L6509.24,5798.16 L6529.17,5780.22 L6546.47,5762.16 L6560.91,5744.85 L6566.87,5736.84 L6571.86,5729.39 L6583.25,5707.32 L6595.75,5678.5 L6608.68,5644.99 L6621.38,5608.86 L6633.21,5572.19 L6643.48,5537.03 L6651.55,5505.46 L6658.06,5474.32 L6665.92,5441.5 L6674.57,5411.53 L6684.1,5384.33 L6694.62,5359.82 L6706.21,5337.94 L6718.97,5318.59 L6732.99,5301.71 L6748.39,5287.22 L6765.24,5275.05 L6783.64,5265.1 L6803.7,5257.32 L6825.51,5251.62 L6849.16,5247.93 L6874.75,5246.16 L6902.37,5246.25 L6917.07,5247.04 L6931.77,5246.61 L6960.07,5247.11 L6987.09,5249.18 L7012.86,5252.72 L7037.41,5257.65 L7060.78,5263.87 L7082.99,5271.31 L7104.07,5279.87 L7124.06,5289.47 L7142.99,5300.02 L7160.88,5311.43 L7177.78,5323.62 L7193.7,5336.49 L7208.69,5349.96 L7222.77,5363.94 L7235.97,5378.35 L7248.33,5393.09 L7259.88,5408.08 L7275.83,5430.84 L7294.42,5461.27 L7310.31,5491.12 L7323.76,5519.7 L7335.02,5546.29 L7348.53,5581.4 L7359.25,5609.85 L7369.18,5631.53 L7380.98,5653.73 L7394.42,5676.19 L7409.26,5698.61 L7425.26,5720.73 L7442.18,5742.25 L7459.8,5762.91 L7477.86,5782.42 L7496.15,5800.51 L7514.41,5816.89 L7532.42,5831.28 L7549.94,5843.41 L7566.72,5852.99 L7582.55,5859.75 L7593.6,5862.7 L7600.57,5863.7 L7603.9,5863.84 L7518.7,6625.03 L7468.7,7478.68 L7238.39,7506.63 L7153.89,6602.35 L7013.43,7499.64 L6988.53,7494.88 L6938.75,7486.43 L6889.32,7479.2 L6840.55,7473.11 L6792.78,7468.07 L6746.36,7463.99 L6679.69,7459.39 L6598.88,7455.97 L6529.45,7454.83 L6474.06,7455.29 L6435.39,7456.66 L6424.03,7457.45 L6420.96,6602.35 L6392.63,5852.97 M6353.57,5820.37 L6393.42,5814.67 L6405.26,5812.14 L6416.69,5808.73 L6427.95,5804.46 L6439.02,5799.39 L6449.69,5793.69 L6465.46,5783.87 L6485.16,5768.98 L6502.85,5753.07 L6518.28,5736.95 L6530.94,5721.78 L6535.84,5714.86 M6535.84,5714.86 L6551.26,5725.79 M6535.84,5714.86 L6539.49,5709.71 L6549.08,5691.12 L6560.76,5664.17 L6573.21,5631.91 L6585.57,5596.79 L6597.08,5561.09 L6607.03,5527.04 L6614.74,5496.97 L6621.18,5466.03 L6629.37,5431.85 L6638.55,5400.03 L6648.86,5370.61 L6660.49,5343.5 L6673.99,5318.86 L6688.56,5296.04 L6705.4,5275.78 L6724.26,5258.03 L6745.1,5242.97 L6767.76,5230.72 L6792.05,5221.3 L6817.79,5214.57 L6844.94,5210.33 L6873.51,5208.36 L6903.45,5208.46 L6917.53,5209.22 L6931.55,5208.81 L6961.85,5209.35 L6991.11,5211.58 L7019.16,5215.44 L7046.01,5220.82 L7071.66,5227.66 L7096.11,5235.85 L7119.38,5245.3 L7141.46,5255.9 L7162.36,5267.55 L7182.11,5280.15 L7200.73,5293.57 L7218.23,5307.72 L7234.65,5322.48 L7250.03,5337.75 L7264.4,5353.43 L7277.8,5369.41 L7290.34,5385.69 L7307.47,5410.13 L7327.25,5442.53 L7344.11,5474.18 L7358.28,5504.27 L7370.07,5532.13 L7389.59,5583.34 M7389.59,5583.34 L7372.26,5589.86 M7389.59,5583.34 L7391.61,5588.63 M7391.61,5588.63 L7374.26,5595.17 M7391.61,5588.63 L7394.15,5595.3 L7403.08,5614.77 L7413.91,5635.15 L7426.42,5656.05 L7440.35,5677.1 L7455.44,5697.96 L7471.43,5718.3 L7488.06,5737.8 L7505.03,5756.14 L7522.07,5772.99 L7538.85,5788.03 L7555,5800.94 L7570.1,5811.4 L7583.57,5819.09 L7594.9,5823.93 L7601.18,5826 L7604.07,5826.02 L7645.96,5827.8 L7556.38,6628.24 M7556.38,6628.24 L7537.55,6626.63 M7556.38,6628.24 L7504.58,7512.4 L7204.38,7548.83 L7144.42,6907.23 L7044.73,7544.11 L6981.81,7532.07 L6932.86,7523.76 L6884.24,7516.66 L6836.22,7510.66 L6789.15,7505.69 L6743.4,7501.67 L6677.59,7497.13 L6597.77,7493.75 L6529.3,7492.63 L6474.88,7493.08 L6437.38,7494.41 L6386.38,7497.99 L6383.17,6603.13 M6383.17,6603.13 L6402.06,6602.74 M6383.17,6603.13 L6353.57,5820.37"/>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+<path vector-effect="none" fill-rule="nonzero" d="M7013.43,7499.64 L7153.89,6602.35 L7238.39,7506.63"/>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="#000000" fill-opacity="1" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+<path vector-effect="none" fill-rule="evenodd" d="M6917.07,7023.42 L6911.94,7009.33 L6922.2,7009.33 L6917.07,7023.42 L6917.07,5322.63 L6922.2,5336.73 L6911.94,5336.73 L6917.07,5322.63"/>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,-6314.5,-5169.52)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+
+<g fill="none" stroke="#000000" stroke-opacity="1" stroke-width="1.51181" stroke-linecap="round" stroke-linejoin="round" transform="matrix(1,0,0,1,37.7953,37.7953)"
+font-family=".AppleSystemUIFont" font-size="17.3333" font-weight="400" font-style="normal" 
+>
+</g>
+</g>
+</svg>
