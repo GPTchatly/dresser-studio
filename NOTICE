@@ -1,0 +1,18 @@
+Dresser Studio
+Required Notice: Copyright 2026-2027 GPTchatly
+
+Dresser Studio's own code is licensed under the PolyForm Noncommercial License 1.0.0
+(see LICENSE).
+
+It includes third-party software, data and assets under their own licences,
+listed in THIRD_PARTY_NOTICES.md, among them the vendored cloth simulator
+nedo-web-sim (Apache License 2.0, with its own NOTICE in vendor/nedo-web-sim/NOTICE)
+and the MakeHuman mannequin (CC0 1.0).
+
+The pretrained weights of the Neural Deformable Optimizer (NeDO) that the cloth
+simulator runs (vendor/nedo-web-sim/assets/weights/) are not covered by the
+licence of this product's own code. NeDO's owner has stated that the checkpoint
+"should be treated as non-commercial / research-only"
+(https://github.com/zhojyu/nedo/issues/3). Use the weights only on those terms,
+independently of the app code licence. Commercial use of Dresser Studio requires
+separate permission for the app code and weights cleared for that use.
