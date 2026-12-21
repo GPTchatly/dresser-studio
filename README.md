@@ -49,22 +49,6 @@ They need Chrome with WebGPU; `check:parity` and the `--cuda` part of `check:wal
 NeDO. Each script's header says what it needs. `tools/reference/` holds the Python scripts that produced the reference
 vectors in `tests/fixtures/`.
 
-## The site's address (`SITE_ORIGIN`)
-
-`SITE_ORIGIN` is blank in this repository. With it blank, the build publishes the 11 language pages (English at `/`,
-the others at `/es/`, `/pt/`, `/de/`, `/it/`, `/pl/`, `/ru/`, `/ko/`, `/ja/`, `/zh/` and `/fi/`), each with its own
-language, title, description and keywords, and a `robots.txt` that lets every crawler in. Canonical and `hreflang`
-links and `sitemap.xml` need an absolute address, so the build leaves them out.
-
-To publish them, set your site's address, such as `'https://dresser.example.org'`: `https://`, a host name and
-optionally `:<port>`, written as the browser writes an origin (lower case, no `:443`), with no path, trailing slash,
-query or fragment. Set it in both of these files, then build again:
-
-- `scripts/site-pages.mjs`: `export const SITE_ORIGIN = '...';`
-- `src/i18n/locales.ts`: `export const SITE_ORIGIN = '...';`
-
-The build then writes every page's canonical link and its 12 language links, names the sitemap in `robots.txt` and
-publishes `sitemap.xml`. Any other form of address stops the build, and the tests check that both files agree.
 
 ## Deploy
 
