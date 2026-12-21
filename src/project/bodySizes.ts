@@ -8,6 +8,7 @@ import { BODY_CONTROL_RANGES, sanitizeBodySettings } from '../types/mannequin';
 import type { BodyMeasurements, BodySettings, BreastShape } from '../types/mannequin';
 // NEW (i18n, M2/M3): the words of a size's changes, in the page's language.
 import { t } from '../i18n/index';
+import { formatBodyLength, type MeasurementSystem } from '../data/measurementUnits';
 import type { MessageKey } from '../i18n/index';
 
 export const SIZE_MEMORY_KEY = 'dresser.sizes.v1';
@@ -72,12 +73,11 @@ export function forgetSizes(memory: SizeMemory, ids: readonly SizeId[]): SizeMem
 // UPDATED (i18n, M2/M3): each measurement's word is a catalog key.
 const CHANGE_LABELS: [keyof BodyMeasurements, MessageKey][] = [['heightCm', 'body.changeHeight'], ['bustCm', 'body.changeBust'], ['underbustCm', 'body.changeUnderbust'], ['waistCm', 'body.changeWaist'],
   ['hipsCm', 'body.changeHips'], ['shoulderWidthCm', 'body.changeShoulders'], ['inseamCm', 'body.changeInseam'], ['upperArmCm', 'body.changeUpperArm'], ['thighCm', 'body.changeThigh']];
-const cm = (value: number): string => String(Math.round(value * 100) / 100);
 /** NEW: what an adjusted size changes from its chart, e.g. "bust 90 (chart 88)", in the page's language (i18n, M2/M3).
  *  It is display text only: the size memory keeps numbers. */
-export function sizeChanges(id: SizeId, shape: BodyShape): string[] {
+export function sizeChanges(id: SizeId, shape: BodyShape, system: MeasurementSystem = 'metric'): string[] {
   const chart = chartShape(id), changes: string[] = [];
-  for (const [key, label] of CHANGE_LABELS) if (!close(shape.measurements[key], chart.measurements[key])) changes.push(t('body.sizeChange', { label: t(label), value: cm(shape.measurements[key]), chart: cm(chart.measurements[key]) }));
+  for (const [key, label] of CHANGE_LABELS) if (!close(shape.measurements[key], chart.measurements[key])) changes.push(t('body.sizeChange', { label: t(label), value: formatBodyLength(shape.measurements[key], system, 2), chart: formatBodyLength(chart.measurements[key], system, 2) }));
   if ((Object.keys(chart.breasts) as (keyof BreastShape)[]).some((key) => !close(shape.breasts[key], chart.breasts[key]))) changes.push(t('body.breastShapeChanged'));
   return changes;
 }

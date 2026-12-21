@@ -3,6 +3,7 @@ import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Home, Move, Grab, Play, Pause, RotateCcw, Pin, Palette, Rotate3d, Footprints, Magnet, LoaderCircle, Ruler } from 'lucide-react';
+import { bodyGeometryKey } from '../types/mannequin';
 import type { BodySettings, SimulationSettings } from '../types/mannequin';
 import type { FabricPreset, MeshStats, PatternPiece, PoseType, SeamLink } from '../types/garment';
 import type { BodyCollider } from '../physics/bodyCollider';
@@ -21,8 +22,9 @@ import type { LineupControls } from './FitPatterns';
 import { measureEase } from '../physics/garmentEase';
 import type { EaseReading } from '../physics/garmentEase';
 import { measureTrouserDrape } from '../project/trouserFit';
+import { formatBodyLength, fromCentimetres, measurementUnit, type MeasurementSystem } from '../data/measurementUnits';
 import type { TrouserDrapeReading } from '../project/trouserFit';
-import { SIZE_IDS } from '../data/sizeChart';
+import { isSizeId, SIZE_IDS } from '../data/sizeChart';
 import type { SizeId } from '../data/sizeChart';
 import { getPatternOutlines } from '../project/seamAllowance';
 import { createBodyArrangementContext } from '../project/bodyArrangement';
@@ -31,7 +33,7 @@ import type { BodyArrangementContext } from '../project/bodyArrangement';
 import { computePieceFocusView } from '../viewport/pieceFocus';
 import { beginClothGrab, createClothSimulationState, endClothGrab, toggleClothPin, wakeClothSimulation } from '../physics/clothMesh';
 import type { ClothSimulationState } from '../physics/clothMesh';
-import { buildBodyCollider, createMannequinGeometry, createSkinnedMannequinGroup, fitMannequinRig, getBodyMeasurementGuides, getMannequinMetadata, loadMannequinAssets, loadMannequinRig, setSkinnedMannequinGroupPose, skinningMatrices } from '../mannequin/mannequin';
+import { assetsForBody, buildBodyCollider, createMannequinGeometry, createSkinnedMannequinGroup, fitMannequinRig, getBodyMeasurementGuides, getMannequinMetadata, loadMannequinAssets, loadMannequinRig, setSkinnedMannequinGroupPose, skinningMatrices } from '../mannequin/mannequin';
 import type { FittedRig, MannequinAssets, MannequinRig, SkinnedMannequinGroup, SkinnedPartSource } from '../mannequin/mannequin';
 import { createRenderBody, renderBodySkin, setEyeHelpersDrawn, updateRenderBody } from '../appearance/renderBody';
 import { boundMeshSkin } from '../appearance/attachments';
@@ -81,6 +83,7 @@ export interface Viewport3DHandle {
 /** What the fitting room reports about the drape, for the step rail and the Drape step. */
 export type DrapeState = 'unavailable' | 'loading' | 'ready' | 'running' | 'paused' | 'settled';
 interface Viewport3DProps {
+  measurementSystem?: MeasurementSystem;
   pieces: PatternPiece[]; selectedPieceId: string | null; onSelectPiece: (id: string | null) => void;
   onBodyArrangementReady?: (context: BodyArrangementContext, signature: string) => void; onAutoAlign?: () => void;
   focusRequest?: { pieceId: string; sequence: number } | null; onFocusPiece?: (id: string) => void; onArrangePiece?: (id: string) => void;
@@ -186,7 +189,7 @@ interface PlaybackHair {
   ties: Array<{ mesh: THREE.SkinnedMesh; rest: Float32Array; probe: number }>;
 }
 /** Every mesh of the body's surface (static and in motion) carries this name; the look is applied to it. */
-const BODY_MESH_NAME = 'MakeHuman_female_body_CC0';
+const bodyMeshName = (runtime: Runtime) => runtime.geometry?.userData.model === 'male' ? 'MakeHuman_male_body_CC0' : 'MakeHuman_female_body_CC0';
 // NEW: replay of a NeDO motion recording. The body is posed from the clip at the exact time; the
 // cloth blends the two nearest recorded frames (30 per simulated second). The draped cloth is kept
 // and comes back when playback ends.
@@ -575,7 +578,7 @@ function showPlaybackFrame(runtime: Runtime): void {
 function mannequinParts(runtime: Runtime, rig: MannequinRig): SkinnedPartSource[] {
   const assets = runtime.assets, renderBody = runtime.renderBody;
   if (!assets || !renderBody) throw new Error('The mannequin is not ready.');
-  const parts: SkinnedPartSource[] = [{ name: BODY_MESH_NAME, geometry: renderBody, ...renderBodySkin(rig, assets), material: createBodyMaterial(runtime.look, runtime.skin) }];
+  const parts: SkinnedPartSource[] = [{ name: bodyMeshName(runtime), geometry: renderBody, ...renderBodySkin(rig, assets), material: createBodyMaterial(runtime.look, runtime.skin) }];
   // NEW (appearance step 3): eyeballs ride rigidly on the head; lashes take the skin weights of the lid triangles they sit on.
   const head = Math.max(0, rig.bones.findIndex((bone) => bone.name === 'head'));
   for (const object of runtime.mannequin.children) {
@@ -605,7 +608,7 @@ function addPlaybackBody(runtime: Runtime, fitted: FittedRig): SkinnedMannequinG
   const body = createSkinnedMannequinGroup(mannequinParts(runtime, fitted.rig), fitted);
   // Only the body and the hair cast shadows; eyeballs and lashes are too small for the shadow map.
   for (const mesh of body.meshes) {
-    mesh.castShadow = mesh.name === BODY_MESH_NAME || mesh.name === HAIR_MESH_NAMES.cards; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.castShadow = mesh.name === bodyMeshName(runtime) || mesh.name === HAIR_MESH_NAMES.cards; mesh.receiveShadow = true; mesh.frustumCulled = false;
     const original = runtime.mannequin.children.find((object) => object.name === mesh.name && object.userData.hairPart);
     if (original instanceof THREE.Mesh) { mesh.userData.hairPart = original.userData.hairPart; keepCanvasOpaque(mesh); if (original.customDepthMaterial) mesh.customDepthMaterial = original.customDepthMaterial; }
   }
@@ -914,7 +917,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>((p
       runtime.refresh();
     }
   };
-  useImperativeHandle(ref, () => ({ resetSimulation: reset, showBodySide: (side) => camera(side), getBodyArrangementContext: () => { const runtime = runtimeRef.current; const active = callbacks.current; const key = JSON.stringify({ measurements: active.body.measurements, breasts: active.body.breasts, pose: active.pose, ...(garmentOpensLegs(active.pieces) ? { openLegs: true } : {}) }); return runtime?.bodyShapeKey === key ? runtime.bodyArrangement : null; }, getExportSources: (keepMotion = false) => { if (!keepMotion) stopMotion(); return { garmentMeshes: runtimeRef.current?.state ? runtimeRef.current.meshes : [], mannequinGroup: runtimeRef.current?.mannequin ?? null, meshStats: statistics(runtimeRef.current?.state ?? null), simState: runtimeRef.current?.state ?? null }; }, getMotionExport, renderMotionVideo,
+  useImperativeHandle(ref, () => ({ resetSimulation: reset, showBodySide: (side) => camera(side), getBodyArrangementContext: () => { const runtime = runtimeRef.current; const active = callbacks.current; const key = bodyGeometryKey(active.body, active.pose, garmentOpensLegs(active.pieces)); return runtime?.bodyShapeKey === key ? runtime.bodyArrangement : null; }, getExportSources: (keepMotion = false) => { if (!keepMotion) stopMotion(); return { garmentMeshes: runtimeRef.current?.state ? runtimeRef.current.meshes : [], mannequinGroup: runtimeRef.current?.mannequin ?? null, meshStats: statistics(runtimeRef.current?.state ?? null), simState: runtimeRef.current?.state ?? null }; }, getMotionExport, renderMotionVideo,
     recallDrape: () => { const state = runtimeRef.current?.state; if (state && state.simTime === 0 && !callbacks.current.isSimulating) setResetRevision((value) => value + 1); } }));
 
   useEffect(() => {
@@ -933,7 +936,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>((p
     const fill = new THREE.DirectionalLight('#d4e4ee', 1.5); fill.position.set(3, 2, -2.5); scene.add(fill);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(7, 64), new THREE.MeshStandardMaterial({ color: '#e3e7ec', roughness: 1 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.004; floor.receiveShadow = true; scene.add(floor);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.583, 96), new THREE.MeshBasicMaterial({ color: '#aebbc9', side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = -0.002; scene.add(ring);
-    const mannequin = new THREE.Group(), garment = new THREE.Group(), guides = new THREE.Group(), seams = new THREE.Group(); mannequin.name = 'MakeHuman_CC0_female_mannequin'; const motionBody = new THREE.Group(); motionBody.name = 'Mannequin in motion'; scene.add(mannequin, garment, guides, seams, motionBody);
+    const mannequin = new THREE.Group(), garment = new THREE.Group(), guides = new THREE.Group(), seams = new THREE.Group(); const motionBody = new THREE.Group(); motionBody.name = 'Mannequin in motion'; scene.add(mannequin, garment, guides, seams, motionBody);
     const pinGeometry = new THREE.BufferGeometry(); pinGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(150000), 3)); pinGeometry.setDrawRange(0, 0);
     const pins = new THREE.Points(pinGeometry, new THREE.PointsMaterial({ color: '#d42b3a', size: 0.012, depthTest: false })); pins.frustumCulled = false; pins.renderOrder = 20; scene.add(pins);
     // NEW: the focus frame stays visible even when two selected cloth layers overlap.
@@ -1097,12 +1100,12 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>((p
   // NEW: status and selection renders reuse expensive geometry signatures.
   // UPDATED (trousers): a garment round the legs opens them (garmentOpensLegs); the signature carries it only then.
   const openLegs = garmentOpensLegs(props.pieces);
-  const shapeSignature = useMemo(() => JSON.stringify({ measurements: props.body.measurements, breasts: props.body.breasts, pose: props.pose, ...(openLegs ? { openLegs: true } : {}) }), [props.body.measurements, props.body.breasts, props.pose, openLegs]);
+  const shapeSignature = useMemo(() => bodyGeometryKey(props.body, props.pose, openLegs), [props.body, props.pose, openLegs]);
   bodyKeyRef.current = shapeSignature;
   // NEW (body sizes): choosing another size (or Custom) drapes the dress again on the new body, as a fabric change
   // does, once the cloth has been simulated. Dragging a body slider does not. Declared before the body effect,
   // which closes the session; the cloth rebuild that follows the new body starts the simulation.
-  const sizeKey = props.body.size ?? 'custom', lastSize = useRef({ size: sizeKey, shape: shapeSignature });
+  const sizeKey = props.body.model === 'male' ? 'male' : props.body.size ?? 'custom', lastSize = useRef({ size: sizeKey, shape: shapeSignature });
   useEffect(() => {
     const previous = lastSize.current; lastSize.current = { size: sizeKey, shape: shapeSignature };
     if (previous.size === sizeKey || previous.shape === shapeSignature) return;
@@ -1122,11 +1125,13 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>((p
       const collider = buildBodyCollider(geometry, callbacks.current.body, callbacks.current.pose);
       disposeGroup(runtime.mannequin); runtime.geometry = geometry; runtime.collider = collider;
       // NEW (appearance): the drawn body is the display copy with UVs; the physics geometry is kept for the collider, NeDO and the rig.
-      const renderBody = createRenderBody(geometry, assets); runtime.assets = assets; runtime.renderBody = renderBody;
+      runtime.mannequin.name = callbacks.current.body.model === 'male' ? 'MakeHuman_CC0_male_mannequin' : 'MakeHuman_CC0_female_mannequin';
+      const displayAssets = assetsForBody(assets, callbacks.current.body.model);
+      const renderBody = createRenderBody(geometry, displayAssets); runtime.assets = displayAssets; runtime.renderBody = renderBody;
       // NEW: cache anatomical placement data once for each completed body geometry.
       runtime.bodyArrangement = createBodyArrangementContext(geometry); runtime.bodyShapeKey = shapeSignature;
       const material = createBodyMaterial(runtime.look, runtime.skin);
-      const mesh = new THREE.Mesh(renderBody, material); mesh.name = BODY_MESH_NAME; mesh.castShadow = true; mesh.receiveShadow = true; runtime.mannequin.add(mesh); runtime.mannequin.visible = callbacks.current.showMannequin;
+      const mesh = new THREE.Mesh(renderBody, material); mesh.name = bodyMeshName(runtime); mesh.castShadow = true; mesh.receiveShadow = true; runtime.mannequin.add(mesh); runtime.mannequin.visible = callbacks.current.showMannequin;
       runtime.invalidate(true); callbacks.current.onStopSimulation(); setAvatarStatus(''); setBodyRevision((value) => value + 1);
       callbacks.current.onBodyArrangementReady?.(runtime.bodyArrangement, shapeSignature);
     }).catch((failure: unknown) => { if (!cancelled) { setAvatarStatus(''); setError(() => failure instanceof Error ? failure.message : () => t('viewport.mannequinFailed')); } }); }, runtime.geometry ? 150 : 0);
@@ -1309,7 +1314,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>((p
       runtime.look = look;
       if (look.finish === 'skin') runtime.skin?.update(look);
       for (const group of [runtime.mannequin, runtime.motionBody]) group.traverse((object) => {
-        if (!(object instanceof THREE.Mesh) || object.name !== BODY_MESH_NAME) return;
+        if (!(object instanceof THREE.Mesh) || object.name !== bodyMeshName(runtime)) return;
         const old = object.material as THREE.Material; object.material = createBodyMaterial(look, runtime.skin); old.dispose();
       });
       runtime.invalidate(true);
@@ -1489,7 +1494,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>((p
     {!comparing && selectedPiece && <div className="selected-piece-caption" ref={captionRef} style={captionStyle} aria-label={t('viewport.selectedPiece')}><span title={selectedPiece.name}>{selectedPiece.name}</span>{props.onFocusPiece && <button type="button" onClick={() => props.onFocusPiece?.(selectedPiece.id)}>{t('viewport.find')}</button>}{props.onArrangePiece && <button type="button" onClick={() => props.onArrangePiece?.(selectedPiece.id)}>{t('viewport.arrange')}</button>}</div>}
     {avatarStatus && <div className={`viewport-message${bodyRevision === 0 ? ' initial-body-message' : ''}`}>{textOf(avatarStatus)}</div>}
     {error && <div className="viewport-error" role="alert">{textOf(error)}</div>}
-    {comparing ? <CompareOverlay ui={compareUi} anchors={anchors} kind={compareRequest?.kind ?? 'sizes'} ids={compareRequest?.figures.map((figure) => figure.id) ?? []} lineup={props.lineup ?? null} stretchMap={stretchMap} onStretchMap={() => setStretchMap((value) => !value)}
+    {comparing ? <CompareOverlay measurementSystem={props.measurementSystem ?? 'metric'} ui={compareUi} anchors={anchors} kind={compareRequest?.kind ?? 'sizes'} ids={compareRequest?.figures.map((figure) => figure.id) ?? []} lineup={props.lineup ?? null} stretchMap={stretchMap} onStretchMap={() => setStretchMap((value) => !value)}
       onChange={(sizes) => props.onCompareChange?.(sizes)} onDrapeMissing={(ids) => props.onDrapeMissing?.(ids)} onEdit={props.onEditFigure}/> : <>
     {/* The dock: the state of the drape and of the engine above, the actions below. */}
     <div className="room-dock">
@@ -1543,7 +1548,8 @@ Viewport3D.displayName = 'Viewport3D';
 const signed = (value: number) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}`;
 /** NEW (body sizes stage 3): the size chips and the fit readout of Compare sizes, in the order the bodies stand.
  *  UPDATED (multi-pattern): Fit patterns shows its own bar (FitPatterns.tsx) and the same cards, one per pattern, with Edit. */
-function CompareOverlay({ ui, anchors, kind, ids, lineup, stretchMap, onStretchMap, onChange, onDrapeMissing, onEdit }: {
+function CompareOverlay({ ui, anchors, kind, ids, lineup, stretchMap, onStretchMap, onChange, onDrapeMissing, onEdit, measurementSystem }: {
+  measurementSystem: MeasurementSystem;
   ui: CompareUi; anchors: number[]; kind: CompareRequest['kind']; ids: string[]; lineup: LineupControls | null; stretchMap: boolean; onStretchMap: () => void;
   onChange: (sizes: SizeId[] | null) => void; onDrapeMissing: (ids: string[]) => void; onEdit?: (id: string) => void;
 }) {
@@ -1555,9 +1561,14 @@ function CompareOverlay({ ui, anchors, kind, ids, lineup, stretchMap, onStretchM
   const missing = ui.phase === 'ready' ? ui.cards.filter((card) => !card.remembered) : [];
   return <>
     {patterns && lineup ? <FitPatternsBar controls={lineup} stretchMap={stretchMap} onStretchMap={onStretchMap}/> : <div className="compare-bar" role="group" aria-label={t('viewport.compareSizes')}>
-      <strong>{t('viewport.compareSizes')}</strong>
-      <div className="size-chips">{SIZE_IDS.map((id) => { const chosen = sizes.includes(id); return <button type="button" key={id} className={`size-chip ${chosen ? 'selected' : ''}`} aria-pressed={chosen}
-        disabled={(!chosen && sizes.length >= COMPARE_MAX) || (chosen && sizes.length === 1)} title={chosen ? t('viewport.sizeOut', { size: id }) : sizes.length >= COMPARE_MAX ? t('viewport.sizesAtMost', { max: COMPARE_MAX }) : t('viewport.sizeAdd', { size: id })} onClick={() => toggle(id)}>{id}</button>; })}</div>
+      <div className="size-chips">{SIZE_IDS.filter((id) => sizes.includes(id)).map((id) => <button type="button" key={id} className="size-chip selected" aria-pressed={true}
+        disabled={sizes.length === 1} title={t('viewport.sizeOut', { size: id })} onClick={() => toggle(id)}>{id}</button>)}</div>
+      <select className="compare-size-select" value="" aria-label={t('viewport.sizeAdd', { size: '\u2026' })} disabled={sizes.length >= COMPARE_MAX}
+        title={sizes.length >= COMPARE_MAX ? t('viewport.sizesAtMost', { max: COMPARE_MAX }) : t('viewport.sizeAdd', { size: '\u2026' })}
+        onChange={(event) => { const size = event.target.value; if (isSizeId(size) && !sizes.includes(size) && sizes.length < COMPARE_MAX) toggle(size); }}>
+        <option value="" disabled>+</option>
+        {SIZE_IDS.filter((id) => !sizes.includes(id)).map((id) => <option key={id} value={id}>{id}</option>)}
+      </select>
       <button type="button" className={`icon-button ${stretchMap ? 'active' : ''}`} aria-pressed={stretchMap} onClick={onStretchMap} title={t('fit.stretchTitle')} aria-label={t('fit.stretch')}><Ruler size={16}/></button>
       <button type="button" className="button secondary compact" onClick={() => onChange(null)}>{t('fit.back')}</button>
     </div>}
@@ -1567,8 +1578,8 @@ function CompareOverlay({ ui, anchors, kind, ids, lineup, stretchMap, onStretchM
       {ui.cards.map((card, index) => <div key={card.id} className={`compare-card ${card.remembered ? '' : 'missing'} ${patterns ? 'pattern-card' : ''}`} aria-label={patterns ? card.title : t('shell.sizeUpper', { size: card.title })} style={anchors[index] === undefined ? undefined : { left: `${anchors[index]}%` }}>
         <div className="compare-card-title"><strong title={card.title}>{card.title}</strong><small>{!card.remembered ? t('viewport.notDrapedYet') : card.settled ? t('viewport.settledAt', { time: card.simTime.toFixed(1) }) : t('viewport.stoppedAt', { time: card.simTime.toFixed(1) })}</small></div>
         {card.detail && <small className="compare-card-detail">{textOf(card.detail)}</small>}
-        {card.remembered && <dl>{card.trouser ? card.trouser.map((reading) => <React.Fragment key={reading.id}><dt>{reading.label}</dt><dd title={reading.title}>{reading.text}</dd></React.Fragment>) : card.ease.map((reading) => <React.Fragment key={reading.id}><dt>{ringName(reading.id)}</dt>
-          <dd title={reading.garmentCm === null ? t('viewport.noGirth') : t('viewport.easeTitle', { garment: reading.garmentCm.toFixed(1), body: reading.bodyCm.toFixed(1), bridged: reading.bridged > 0 ? t('viewport.easeBridged', { percent: Math.round(reading.bridged * 100) }) : '' })}>{reading.easeCm === null ? '—' : `${signed(reading.easeCm)} cm${reading.bridged > 0 ? '*' : ''}`}</dd></React.Fragment>)}
+        {card.remembered && <dl>{card.trouser ? card.trouser.map((reading) => <React.Fragment key={reading.id}><dt>{reading.label}</dt><dd title={measurementSystem === 'imperial' ? reading.imperial.title : reading.title}>{measurementSystem === 'imperial' ? reading.imperial.text : reading.text}</dd></React.Fragment>) : card.ease.map((reading) => <React.Fragment key={reading.id}><dt>{ringName(reading.id)}</dt>
+          <dd title={reading.garmentCm === null ? t('viewport.noGirth') : t('viewport.easeTitle', { garment: formatBodyLength(reading.garmentCm, measurementSystem), body: formatBodyLength(reading.bodyCm, measurementSystem), unit: measurementUnit(measurementSystem), bridged: reading.bridged > 0 ? t('viewport.easeBridged', { percent: Math.round(reading.bridged * 100) }) : '' })}>{reading.easeCm === null ? '—' : `${signed(fromCentimetres(reading.easeCm, measurementSystem))} ${measurementUnit(measurementSystem)}${reading.bridged > 0 ? '*' : ''}`}</dd></React.Fragment>)}
           <dt>{t('viewport.stretchRow')}</dt><dd title={patterns ? t('viewport.stretchPattern') : t('viewport.stretchSize')}>{card.stretchMax.toFixed(1)} %</dd></dl>}
         {!card.trouser && card.ease.some((reading) => reading.bridged > 0) && <small className="compare-card-note">{t('viewport.acrossArmholes')}</small>}
         {patterns && onEdit && <button type="button" className="compare-card-edit" title={t('viewport.editTitle', { name: card.title })} onClick={() => onEdit(card.id)}>{t('viewport.edit')}</button>}

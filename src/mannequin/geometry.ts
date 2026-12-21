@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { BodyMeasurements, BodySettings } from '../types/mannequin';
 import { sanitizeBodySettings } from '../types/mannequin';
 import type { PoseType } from '../types/garment';
-import type { MannequinAssets } from './assets';
+import { assetsForBody, type MannequinAssets } from './assets';
 import { sampleBodySections, TAU, type RadialSection } from './sections';
 
 const BASE_CROTCH = 0.7711537;
@@ -25,6 +25,7 @@ export interface MannequinMetadata {
   limbWeights: ReadonlyMap<string, Float32Array>;
   measurements: BodyMeasurements;
   rings: Map<RingName, RadialSection>;
+  model: 'female' | 'male';
   height: number;
   crotch: number;
   pose: PoseType;
@@ -36,6 +37,30 @@ export interface MannequinMetadata {
 export interface MannequinGeometryOptions {
   /** The garment has trouser legs: open the legs at the hip if the inner thighs leave the cloth too little room. */
   openLegs?: boolean;
+}
+
+// The source meshes are bilaterally symmetric. Average paired vertices
+// after extended fitting to prevent small numerical left/right differences from
+// growing into asymmetric joint locations or contact surfaces.
+const mirroredVertices = new WeakMap<MannequinAssets, Int32Array>();
+function keepBodySymmetric(positions: Float32Array, assets: MannequinAssets): void {
+  let pairs = mirroredVertices.get(assets);
+  if (!pairs) {
+    const source = assets.positions, index = new Map<string, number>();
+    const key = (i: number, sign = 1) => [Math.round(source[3 * i] * sign * 1e5), Math.round(source[3 * i + 1] * 1e5), Math.round(source[3 * i + 2] * 1e5)].join(',');
+    for (let i = 0; i < source.length / 3; i++) index.set(key(i), i);
+    pairs = Int32Array.from({ length: source.length / 3 }, (_, i) => index.get(key(i, -1)) ?? -1);
+    mirroredVertices.set(assets, pairs);
+  }
+  for (let i = 0; i < pairs.length; i++) {
+    const j = pairs[i];
+    if (j < 0 || j < i || pairs[j] !== i) continue;
+    const x = (positions[3 * i] - positions[3 * j]) / 2;
+    const y = (positions[3 * i + 1] + positions[3 * j + 1]) / 2;
+    const z = (positions[3 * i + 2] + positions[3 * j + 2]) / 2;
+    positions.set([x, y, z], 3 * i);
+    positions.set([-x, y, z], 3 * j);
+  }
 }
 
 // NEW: private metadata avoids leaking large solver arrays into GLB extras.
@@ -70,9 +95,17 @@ function profileAt(y: number, points: readonly [number, number][]): number {
   return points[points.length - 1][1];
 }
 
-function transformLength(y: number, height: number, inseam: number): number {
-  if (y <= BASE_CROTCH) return y * inseam / BASE_CROTCH;
-  return inseam + (y - BASE_CROTCH) * (height - inseam) / (1.68 - BASE_CROTCH);
+function scaleTorso(positions: Float32Array, armWeights: Float32Array, profile: readonly [number, number][]): void {
+  for (let i = 0; i < armWeights.length; i++) {
+    const factor = 1 + (profileAt(positions[i * 3 + 1], profile) - 1) * (1 - armWeights[i]);
+    positions[i * 3] *= factor;
+    positions[i * 3 + 2] *= factor;
+  }
+}
+
+function transformLength(y: number, height: number, inseam: number, crotch: number): number {
+  if (y <= crotch) return y * inseam / crotch;
+  return inseam + (y - crotch) * (height - inseam) / (1.68 - crotch);
 }
 
 function limbCircumference(
@@ -97,11 +130,11 @@ function limbCircumference(
 
 function resizeLimb(
   positions: Float32Array, indices: Uint16Array, weights: Float32Array,
-  start: THREE.Vector3, end: THREE.Vector3, targetMetres: number,
+  start: THREE.Vector3, end: THREE.Vector3, targetMetres: number, extended = false, measuredOverride?: number,
 ): void {
-  const measured = limbCircumference(positions, indices, weights, start, end);
+  const measured = measuredOverride ?? limbCircumference(positions, indices, weights, start, end);
   if (measured < 0.05) return;
-  const scale = clamp(targetMetres / measured, 0.55, 1.9);
+  const scale = clamp(targetMetres / measured, extended ? 0.30 : 0.55, extended ? 3.8 : 1.9);
   const axis = end.clone().sub(start).normalize();
   for (let i = 0; i < weights.length; i++) {
     const weight = weights[i];
@@ -115,18 +148,52 @@ function resizeLimb(
   }
 }
 
+/** Apply both sides from the same symmetric surface, keeping the joint at
+ * the narrow end of each tape unchanged. This matters at very large girths. */
+function refitPairedLimb(
+  positions: Float32Array, assets: MannequinAssets, landmarks: Record<string, THREE.Vector3>,
+  limb: 'upperArm' | 'thigh', startJoint: 'shoulder' | 'hip', endJoint: 'elbow' | 'knee',
+  targetMetres: number, hipRingY: number,
+): void {
+  const sides = (['L', 'R'] as const).map(side => {
+    const start = landmarks[startJoint + '.' + side], end = landmarks[endJoint + '.' + side];
+    const weights = assets.weights.get(limb + '.' + side);
+    if (!weights) return null;
+    const axis = end.clone().sub(start), lengthSquared = axis.lengthSq();
+    const tapeY = start.y + (end.y - start.y) * 0.48;
+    const taperEnd = hipRingY - 0.025;
+    const taperLength = Math.max(0.03, taperEnd - tapeY - 0.03);
+    const tapered = weights.map((weight, i) => {
+      const along = ((positions[i * 3] - start.x) * axis.x + (positions[i * 3 + 1] - start.y) * axis.y + (positions[i * 3 + 2] - start.z) * axis.z) / lengthSquared;
+      const endWeight = smooth((0.93 - along) / 0.24);
+      const hipWeight = limb === 'thigh' ? smooth((taperEnd - positions[i * 3 + 1]) / taperLength) : 1;
+      return weight * endWeight * hipWeight;
+    });
+    return { start, end, weights, tapered };
+  });
+  const [left, right] = sides;
+  if (!left || !right) return;
+  for (let pass = 0; pass < 3; pass++) {
+    const measured = sides.reduce((sum, side) => sum + limbCircumference(positions, assets.indices, side!.weights, side!.start, side!.end), 0) / 2;
+    const leftPositions = positions.slice(), rightPositions = positions.slice();
+    resizeLimb(leftPositions, assets.indices, left.tapered, left.start, left.end, targetMetres, true, measured);
+    resizeLimb(rightPositions, assets.indices, right.tapered, right.start, right.end, targetMetres, true, measured);
+    for (let i = 0; i < positions.length; i++) positions[i] = leftPositions[i] + rightPositions[i] - positions[i];
+  }
+}
+
 // NEW (size check): a hanging arm keeps its pose angle only while it clears the torso. A wide torso swallowed the upper
 // arm below the armpit (Relaxed pose: 1.2 cm at size 40, 6.4 cm at 54; A-pose: 1.3 cm at 54), trapping cloth between
-// the two. Each arm then opens at the shoulder, in 0.01 rad steps, until it is 2 mm clear: at most 20° more, and in
-// the Relaxed pose at most to the A-pose angle (the widest sizes need nearly that). The armpit fold
+// the two. Each arm opens at the shoulder in 0.01 rad steps until it is 2 mm clear, up to horizontal for broad bodies.
+// The armpit fold
 // itself (within 13 cm of the shoulder joint) is where arm and torso meet by design and is not checked. An arm
 // already clear is left exactly as it was.
 const ARM_CLEARANCE = 0.002, ARMPIT_FOLD = 0.13, ARM_OPENING_LIMIT = 0.35, A_POSE_ANGLE = 0.70;
 function clearArms(
   positions: Float32Array, indices: ArrayLike<number>, armWeights: Float32Array,
-  sides: Record<'L' | 'R', Float32Array>, landmarks: Record<string, THREE.Vector3>, poseAngle: number,
+  sides: Record<'L' | 'R', Float32Array>, landmarks: Record<string, THREE.Vector3>, poseAngle: number, extended: boolean,
 ): void {
-  const limit = Math.max(ARM_OPENING_LIMIT, A_POSE_ANGLE - poseAngle);
+  const limit = Math.max(ARM_OPENING_LIMIT, (extended ? Math.PI / 2 : A_POSE_ANGLE) - poseAngle);
   for (const side of ['L', 'R'] as const) {
     const weights = sides[side], shoulder = landmarks[`shoulder.${side}`], sign = side === 'L' ? 1 : -1;
     const arm: number[] = [];
@@ -160,6 +227,7 @@ function clearArms(
     if (depthAt(0) <= 0.001) continue;
     let angle = 0.01;
     while (angle < limit && depthAt(angle) > -ARM_CLEARANCE) angle += 0.01;
+    if (extended) angle = Math.min(angle, limit);
     const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), sign * angle);
     rotateWeighted(positions, weights, shoulder, rotation);
     for (const joint of ['elbow', 'wrist']) landmarks[`${joint}.${side}`].sub(shoulder).applyQuaternion(rotation).add(shoulder);
@@ -291,78 +359,11 @@ function rotateWeighted(
   }
 }
 
-export function createMannequinGeometry(
-  assets: MannequinAssets, candidate: BodySettings, pose: PoseType = 'A-pose', options: MannequinGeometryOptions = {},
-): THREE.BufferGeometry {
-  const settings = sanitizeBodySettings(candidate);
-  const measurements = settings.measurements;
-  const breasts = settings.breasts;
-  const positions = assets.positions.slice();
-  const count = positions.length / 3;
-  const leftArm = assets.weights.get('arm.L') ?? new Float32Array(count);
-  const rightArm = assets.weights.get('arm.R') ?? new Float32Array(count);
-  const armWeights = new Float32Array(count);
-  for (let i = 0; i < count; i++) armWeights[i] = Math.min(1, leftArm[i] + rightArm[i]);
-
-  // NEW: artist-authored local morphs preserve the original connected topology.
-  // Breast size is a bust/underbust difference, never a misleading universal cup letter.
-  const difference = measurements.bustCm - measurements.underbustCm;
-  const cupAmount = difference >= 15 ? (difference - 15) / 22 : (difference - 15) / 15;
-  signedTarget(positions, assets, 'measure-underbust-circ-decr', 'measure-underbust-circ-incr', (measurements.underbustCm - 74) / 35);
-  signedTarget(positions, assets, 'measure-waist-circ-decr', 'measure-waist-circ-incr', (measurements.waistCm - 69) / 45);
-  signedTarget(positions, assets, 'measure-hips-circ-decr', 'measure-hips-circ-incr', (measurements.hipsCm - 103) / 45);
-
-  const landmarks: Record<string, THREE.Vector3> = {};
-  for (const [name, point] of Object.entries(assets.landmarks)) landmarks[name] = point.clone();
-
-  // NEW: change shoulder breadth while moving each weighted arm with its shoulder.
-  const shoulderScale = measurements.shoulderWidthCm / 100 / BASE_SHOULDER_WIDTH;
-  const shoulderShift = assets.landmarks['shoulder.L'].x * (shoulderScale - 1);
-  const shoulderProfile: [number, number][] = [[0, 1], [1.12, 1], [1.334, shoulderScale], [1.43, 1], [1.68, 1]];
-  for (let i = 0; i < count; i++) {
-    const arm = armWeights[i];
-    positions[i * 3] *= 1 + (profileAt(positions[i * 3 + 1], shoulderProfile) - 1) * (1 - arm);
-    positions[i * 3] += (leftArm[i] - rightArm[i]) * shoulderShift;
-  }
-  for (const side of ['L', 'R']) {
-    for (const joint of ['shoulder', 'elbow', 'wrist']) landmarks[`${joint}.${side}`].x += (side === 'L' ? 1 : -1) * shoulderShift;
-    const upperArm = assets.weights.get(`upperArm.${side}`);
-    const thigh = assets.weights.get(`thigh.${side}`);
-    if (upperArm) resizeLimb(positions, assets.indices, upperArm, landmarks[`shoulder.${side}`], landmarks[`elbow.${side}`], measurements.upperArmCm / 100);
-    if (thigh) resizeLimb(positions, assets.indices, thigh, landmarks[`hip.${side}`], landmarks[`knee.${side}`], measurements.thighCm / 100);
-  }
-
-  // NEW: calibrate the actual mesh sections, preserving bust shape and the user's
-  // requested circumferences. A few correction passes account for blended vertices.
-  // The ribcage is fitted before breast targets. Scaling a lowered breast by a
-  // fixed underbust plane would pinch it into folds, particularly for large busts.
-  const expectedBustY = 1.23 - Math.max(0, cupAmount) * 0.035 + breasts.lift * 0.025;
-  const underbustY = Math.max(1.105, Math.min(1.17, expectedBustY - 0.065 - Math.max(0, cupAmount) * 0.03));
-  const heights = [RING_HEIGHTS.hipsCm, RING_HEIGHTS.waistCm, underbustY, RING_HEIGHTS.bustCm];
-  const ribcageTargets = { ...measurements, bustCm: measurements.underbustCm + 14 };
-  for (let iteration = 0; iteration < 3; iteration++) {
-    const sections = sampleBodySections(positions, assets.indices, heights, armWeights);
-    const scales = sections.map((section, index) => section.circumference > 0.1
-      ? clamp(ribcageTargets[RING_NAMES[index]] / 100 / section.circumference, 0.6, 1.5) : 1);
-    const profile: [number, number][] = [
-      [0, 1], [0.60, 1], [0.74, scales[0]], [heights[0], scales[0]],
-      [heights[1], scales[1]], [heights[2], scales[2]], [heights[3], scales[3]],
-      [1.34, 1], [1.68, 1],
-    ];
-    for (let i = 0; i < count; i++) {
-      const factor = 1 + (profileAt(positions[i * 3 + 1], profile) - 1) * (1 - armWeights[i]);
-      positions[i * 3] *= factor;
-      positions[i * 3 + 2] *= factor;
-    }
-    // Hip joints follow their surrounding torso; arm landmarks stay at the unchanged shoulders.
-    for (const side of ['L', 'R']) {
-      const hip = landmarks[`hip.${side}`];
-      const factor = profileAt(hip.y, profile);
-      hip.x *= factor;
-      hip.z *= factor;
-    }
-  }
-
+function fitBust(
+  positions: Float32Array, assets: MannequinAssets, settings: BodySettings, armWeights: Float32Array,
+  cupAmount: number, expectedBustY: number, underbustY: number, extended: boolean,
+): number {
+  const count = positions.length / 3, { measurements, breasts } = settings;
   // NEW: all authored breast form targets are applied after ribcage fitting so
   // their local shape is preserved. Refine size only along the weighted breast
   // surface, rather than squeezing the whole torso at a horizontal plane.
@@ -396,26 +397,132 @@ export function createMannequinGeometry(
   // the chest is narrowed around the bust line, as the ribcage fit does: breasts and ribcage together, the underbust
   // unchanged. A body that needs no push back is left exactly as before.
   if (applied < 0) positions.set(beforeBustFit);
-  for (let pass = 0; applied < 0 && pass < 4; pass++) {
+  for (let pass = 0; (extended || applied < 0) && pass < (extended ? 5 : 4); pass++) {
     const candidates = sampleBodySections(positions, assets.indices, bustScan, armWeights);
     let fullest = candidates[0];
     for (const section of candidates) if (section.circumference > fullest.circumference) fullest = section;
     achievedBustY = fullest.y;
     const scale = measurements.bustCm / (fullest.circumference * 100);
-    if (scale > 0.9995 || fullest.y <= underbustY) break;
+    if (fullest.y <= underbustY || (extended ? Math.abs(scale - 1) < (applied < 0 ? 0.0005 : 0.005) : scale > 0.9995)) break;
     const profile: [number, number][] = [[0, 1], [underbustY, 1], [fullest.y, scale], [1.34, 1], [1.68, 1]];
-    for (let i = 0; i < count; i++) {
-      const factor = 1 + (profileAt(positions[i * 3 + 1], profile) - 1) * (1 - armWeights[i]);
-      positions[i * 3] *= factor;
-      positions[i * 3 + 2] *= factor;
+    scaleTorso(positions, armWeights, profile);
+  }
+  return achievedBustY;
+}
+
+// The male rest mesh has widely spread legs. When the feet come under the
+// pelvis the upper inner thighs overlap. Taper the inside of each thigh
+// below the crotch, stopping above the thigh tape. Skin and NeDO share it.
+function fitInnerThighs(positions: Float32Array, inseam: number, left: Float32Array, right: Float32Array, clearance: number): void {
+  for (let i = 0; i < left.length; i++) {
+    const below = (inseam - positions[3 * i + 1]) / inseam;
+    if (below <= 0 || below >= 0.25) continue;
+    const inside = smooth((0.055 - Math.abs(positions[3 * i])) / 0.04);
+    const taper = smooth(below / 0.025) * smooth((0.25 - below) / 0.12);
+    positions[3 * i] += clearance * clamp(2 * (left[i] - right[i]), -1, 1) * inside * taper;
+  }
+}
+
+export function createMannequinGeometry(
+  bundle: MannequinAssets, candidate: BodySettings, pose: PoseType = 'A-pose', options: MannequinGeometryOptions = {},
+): THREE.BufferGeometry {
+  const settings = sanitizeBodySettings(candidate);
+  const male = settings.model === 'male';
+  const assets = assetsForBody(bundle, settings.model);
+  const baseCrotch = male ? 0.814 : BASE_CROTCH;
+  const measurements = settings.measurements;
+  const breasts = settings.breasts;
+  // Preserve the established fits for the original measurement range.
+  const extended = measurements.heightCm < 145 || measurements.heightCm > 195
+    || measurements.bustCm < 70 || measurements.bustCm > 140
+    || measurements.underbustCm < 60 || measurements.underbustCm > 120
+    || measurements.waistCm < 55 || measurements.waistCm > 135
+    || measurements.hipsCm < 75 || measurements.hipsCm > 150
+    || measurements.shoulderWidthCm < 30 || measurements.shoulderWidthCm > 48
+    || measurements.inseamCm < 62 || measurements.inseamCm > 94
+    || measurements.upperArmCm < 20 || measurements.upperArmCm > 48
+    || measurements.thighCm < 38 || measurements.thighCm > 85;
+  const positions = assets.positions.slice();
+  const count = positions.length / 3;
+  const leftArm = assets.weights.get('arm.L') ?? new Float32Array(count);
+  const rightArm = assets.weights.get('arm.R') ?? new Float32Array(count);
+  const armWeights = new Float32Array(count);
+  for (let i = 0; i < count; i++) armWeights[i] = Math.min(1, leftArm[i] + rightArm[i]);
+
+  // NEW: artist-authored local morphs preserve the original connected topology.
+  // Breast size is a bust/underbust difference, never a misleading universal cup letter.
+  const difference = measurements.bustCm - measurements.underbustCm;
+  const cup = difference >= 15 ? (difference - 15) / 22 : (difference - 15) / 15;
+  const cupAmount = extended ? clamp(cup, -1, 1.7) : cup;
+  if (!male) {
+    signedTarget(positions, assets, 'measure-underbust-circ-decr', 'measure-underbust-circ-incr', (measurements.underbustCm - 74) / 35);
+    signedTarget(positions, assets, 'measure-waist-circ-decr', 'measure-waist-circ-incr', (measurements.waistCm - 69) / 45);
+    signedTarget(positions, assets, 'measure-hips-circ-decr', 'measure-hips-circ-incr', (measurements.hipsCm - 103) / 45);
+  }
+
+  const landmarks: Record<string, THREE.Vector3> = {};
+  for (const [name, point] of Object.entries(assets.landmarks)) landmarks[name] = point.clone();
+
+  // NEW: change shoulder breadth while moving each weighted arm with its shoulder.
+  const shoulderScale = measurements.shoulderWidthCm / 100 / (male ? 0.4135 : BASE_SHOULDER_WIDTH);
+  const shoulderShift = assets.landmarks['shoulder.L'].x * (shoulderScale - 1);
+  const shoulderProfile: [number, number][] = [[0, 1], [1.12, 1], [male ? 1.345 : 1.334, shoulderScale], [1.43, 1], [1.68, 1]];
+  for (let i = 0; i < count; i++) {
+    const arm = armWeights[i];
+    positions[i * 3] *= 1 + (profileAt(positions[i * 3 + 1], shoulderProfile) - 1) * (1 - arm);
+    positions[i * 3] += (leftArm[i] - rightArm[i]) * shoulderShift;
+  }
+  for (const side of ['L', 'R']) {
+    for (const joint of ['shoulder', 'elbow', 'wrist']) landmarks[`${joint}.${side}`].x += (side === 'L' ? 1 : -1) * shoulderShift;
+    const upperArm = assets.weights.get(`upperArm.${side}`);
+    const thigh = assets.weights.get(`thigh.${side}`);
+    if (!extended && upperArm) resizeLimb(positions, assets.indices, upperArm, landmarks[`shoulder.${side}`], landmarks[`elbow.${side}`], measurements.upperArmCm / 100, extended);
+    if (!extended && thigh) resizeLimb(positions, assets.indices, thigh, landmarks[`hip.${side}`], landmarks[`knee.${side}`], measurements.thighCm / 100, extended);
+  }
+
+  // NEW: calibrate the actual mesh sections, preserving bust shape and the user's
+  // requested circumferences. A few correction passes account for blended vertices.
+  // The ribcage is fitted before breast targets. Scaling a lowered breast by a
+  // fixed underbust plane would pinch it into folds, particularly for large busts.
+  const expectedBustY = 1.23 - Math.max(0, cupAmount) * 0.035 + breasts.lift * 0.025;
+  const underbustY = Math.max(1.105, Math.min(1.17, expectedBustY - 0.065 - Math.max(0, cupAmount) * 0.03));
+  // The male target has its own waist, lower rib and pectoral levels. Fit the
+  // whole chest to the tape measurements without applying any cup morphs.
+  const heights = male ? [0.86, 1.055, 1.17, 1.265] : [RING_HEIGHTS.hipsCm, RING_HEIGHTS.waistCm, underbustY, RING_HEIGHTS.bustCm];
+  const ribcageTargets = male ? measurements : { ...measurements, bustCm: measurements.underbustCm + 14 };
+  for (let iteration = 0; iteration < 3; iteration++) {
+    const sections = sampleBodySections(positions, assets.indices, heights, armWeights);
+    const scales = sections.map((section, index) => section.circumference > 0.1
+      ? clamp(ribcageTargets[RING_NAMES[index]] / 100 / section.circumference, extended ? 0.35 : 0.6, extended ? 2.6 : 1.5) : 1);
+    const profile: [number, number][] = [
+      [0, 1], [0.60, 1], [0.74, scales[0]], [heights[0], scales[0]],
+      [heights[1], scales[1]], [heights[2], scales[2]], [heights[3], scales[3]],
+      [1.34, 1], [1.68, 1],
+    ];
+    scaleTorso(positions, armWeights, profile);
+    // Hip joints follow their surrounding torso; arm landmarks stay at the unchanged shoulders.
+    for (const side of ['L', 'R']) {
+      const hip = landmarks[`hip.${side}`];
+      const factor = profileAt(hip.y, profile);
+      hip.x *= factor;
+      hip.z *= factor;
     }
   }
-  heights[3] = achievedBustY;
+
+  if (!male) heights[3] = fitBust(positions, assets, settings, armWeights, cupAmount, expectedBustY, underbustY, extended);
 
   const height = measurements.heightCm / 100;
   const inseam = measurements.inseamCm / 100;
-  for (let i = 0; i < count; i++) positions[i * 3 + 1] = transformLength(positions[i * 3 + 1], height, inseam);
-  for (const point of Object.values(landmarks)) point.y = transformLength(point.y, height, inseam);
+  for (let i = 0; i < count; i++) positions[i * 3 + 1] = transformLength(positions[i * 3 + 1], height, inseam, baseCrotch);
+  for (const point of Object.values(landmarks)) point.y = transformLength(point.y, height, inseam, baseCrotch);
+
+  // Wide or very narrow bodies change the limb axes when their torso and height
+  // are fitted. Refit the limb tapes on those final axes before posing.
+  if (extended || (settings.size && Number(settings.size) < 34)) {
+    const hipRingY = transformLength(heights[0], height, inseam, baseCrotch);
+    refitPairedLimb(positions, assets, landmarks, 'upperArm', 'shoulder', 'elbow', measurements.upperArmCm / 100, hipRingY);
+    refitPairedLimb(positions, assets, landmarks, 'thigh', 'hip', 'knee', measurements.thighCm / 100, hipRingY);
+  }
 
   // NEW: apply source skin weights for continuous A, T and relaxed shoulder poses.
   const poseAngle = pose === 'T-pose' ? Math.PI / 2 : pose === 'Relaxed' ? 0.20 : A_POSE_ANGLE;
@@ -435,25 +542,40 @@ export function createMannequinGeometry(
     elbow.sub(shoulder).applyQuaternion(rotation).add(shoulder);
     wrist.sub(shoulder).applyQuaternion(rotation).add(shoulder);
   }
-  if (pose !== 'T-pose') clearArms(positions, assets.indices, armWeights, { L: leftArm, R: rightArm }, landmarks, poseAngle);
+  // Rotating the shoulders also moves the pectoral vertices. Refit the tape
+  // at chest level, tapering to zero at the lower ribs and shoulders.
+  const finalHeights = heights.map((y) => transformLength(y, height, inseam, baseCrotch));
+  if (male) {
+    const chestY = finalHeights[3];
+    for (let pass = 0; pass < 3; pass++) {
+      const [chest] = sampleBodySections(positions, assets.indices, [chestY], armWeights);
+      if (chest.circumference < 0.1 || Math.abs(chest.circumference * 100 - measurements.bustCm) < 0.3) break;
+      const scale = clamp(measurements.bustCm / (100 * chest.circumference), extended ? 0.60 : 0.85, extended ? 1.70 : 1.15);
+      const profile: [number, number][] = [[finalHeights[2], 1], [chestY, scale], [landmarks['shoulder.L'].y, 1]];
+      scaleTorso(positions, armWeights, profile);
+    }
+  }
+  if (pose !== 'T-pose') clearArms(positions, assets.indices, armWeights, { L: leftArm, R: rightArm }, landmarks, poseAngle, extended);
   // NEW (trousers): only for a garment with trouser legs, and only as far as the thighs need. The body's measurements
   // are those of the body before (girths don't change; the rings move down with it). Without trousers the body is
   // built exactly as before.
   const legL = assets.weights.get('leg.L'), legR = assets.weights.get('leg.R'), footL = assets.weights.get('foot.L'), footR = assets.weights.get('foot.R');
+  const thighClearance = Math.max(male ? 0.009 : 0, extended && measurements.thighCm > 72 ? Math.min(0.035, (measurements.thighCm - 72) * 0.0012) : 0);
+  if (thighClearance && legL && legR) fitInnerThighs(positions, inseam, legL, legR, thighClearance);
   const unopened = options.openLegs ? positions.slice() : positions;
   const opening = options.openLegs && legL && legR && footL && footR
     ? clearLegs(positions, assets.indices, armWeights, { L: legL, R: legR }, { L: footL, R: footR }, landmarks) : { angle: 0, drop: 0 };
   const legsOpened = opening.angle;
 
+  if (extended) keepBodySymmetric(positions, assets);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(assets.indices.slice(), 1));
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
-  geometry.name = 'MakeHuman_CC0_Adult_Female';
-  geometry.userData = { source: 'MakeHuman Community', license: 'CC0-1.0', sourceCommit: assets.sourceCommit, units: 'metres' };
-  const finalHeights = heights.map((y) => transformLength(y, height, inseam));
+  geometry.name = male ? 'MakeHuman_CC0_Adult_Male' : 'MakeHuman_CC0_Adult_Female';
+  geometry.userData = { model: settings.model ?? 'female', source: 'MakeHuman Community', license: 'CC0-1.0', sourceCommit: assets.sourceCommit, units: 'metres' };
   const measuredSections = sampleBodySections(opening.angle ? unopened : positions, assets.indices, finalHeights, armWeights);
   const rings = new Map<RingName, RadialSection>();
   const actual = { ...measurements };
@@ -461,7 +583,7 @@ export function createMannequinGeometry(
     rings.set(RING_NAMES[index], opening.drop ? { ...section, y: section.y - opening.drop } : section);
     actual[RING_NAMES[index]] = section.circumference * 100;
   });
-  metadata.set(geometry, { landmarks, armWeights, limbWeights: assets.weights, measurements: actual, rings, height, crotch: inseam, pose, legsOpened });
+  metadata.set(geometry, { model: settings.model ?? 'female', landmarks, armWeights, limbWeights: assets.weights, measurements: actual, rings, height, crotch: inseam, pose, legsOpened });
   return geometry;
 }
 
@@ -471,6 +593,21 @@ export function getMannequinMetadata(geometry: THREE.BufferGeometry): MannequinM
   return result;
 }
 
+/** Wider bodies need space between the limbs during locomotion as well as in the fitting pose. */
+export function mannequinMotionClearance(geometry: THREE.BufferGeometry): { footWidth: number; armAngle: number } | undefined {
+  const info = metadata.get(geometry);
+  if (!info) return undefined;
+  const { measurements: m, landmarks, pose } = info;
+  const thickThigh = Math.max(0, m.thighCm - 72);
+  const footWidth = thickThigh > 0 ? Math.min(0.24, 0.062 + thickThigh * 0.008) : 0;
+  const broadTorso = Math.max(0, (m.bustCm - 140) / 80, (m.underbustCm - 120) / 90, (m.waistCm - 135) / 85, (m.hipsCm - 150) / 90, (m.upperArmCm - 48) / 32);
+  if (broadTorso <= 0) return { footWidth, armAngle: 0 };
+  const upper = landmarks['elbow.L'].clone().sub(landmarks['shoulder.L']);
+  const posedAngle = Math.atan2(Math.abs(upper.x), -upper.y);
+  const estimate = Math.min(1.48, 0.36 + broadTorso * 1.15);
+  return { footWidth, armAngle: Math.max(estimate, pose !== 'T-pose' && posedAngle > A_POSE_ANGLE + 0.01 ? posedAngle : 0) };
+}
+
 export function measureMannequin(geometry: THREE.BufferGeometry): BodyMeasurements {
   return { ...getMannequinMetadata(geometry).measurements };
 }
@@ -478,7 +615,7 @@ export function measureMannequin(geometry: THREE.BufferGeometry): BodyMeasuremen
 export function getBodyMeasurementGuides(geometry: THREE.BufferGeometry): BodyMeasurementGuide[] {
   const info = getMannequinMetadata(geometry);
   const descriptors: Record<RingName, { label: string; color: string }> = {
-    bustCm: { label: 'Bust', color: '#f0b480' }, underbustCm: { label: 'Underbust', color: '#9b8bea' },
+    bustCm: { label: info.model === 'male' ? 'Chest' : 'Bust', color: '#f0b480' }, underbustCm: { label: info.model === 'male' ? 'Lower chest' : 'Underbust', color: '#9b8bea' },
     waistCm: { label: 'Waist', color: '#77d5bc' }, hipsCm: { label: 'Hips', color: '#81b8eb' },
   };
   return RING_NAMES.map((id) => {

@@ -8,7 +8,10 @@ visitor's own graphics card (WebGPU), so the site is a set of static files: no s
 
 - Pattern import from SVG, PDF (vector and scanned) and native pattern and measurement files; darts, holes, notches,
   seam allowances and sewing one edge to several.
-- A MakeHuman-based mannequin in body sizes 34 to 54, with appearance settings, a walk and a size comparison.
+- Adjustable MakeHuman mannequins with separate measurements and walks. Choose **Avatar → Male** for a
+  heel-to-toe walk or **Avatar → Female** for a runway walk. The female mannequin also supports size comparison
+  in sizes 28–68 (sizes outside 32–58 are estimated extensions of the chart). Both mannequins support expanded
+  custom body measurements and metric or imperial display and entry.
 - Cloth simulation by the vendored [`nedo-web-sim`](https://github.com/scottstts/NeDO-Web-Sim), a WebGPU port of the
   Neural Deformable Optimizer (NeDO), with Dresser's patches (`vendor/nedo-web-sim/PATCHES.md`).
 - Fabric prints, GLB and MP4 exports, and the interface in 11 languages.

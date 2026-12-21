@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { skinningMatrices } from '../mannequin/rig';
 import type { FittedRig, RigPose } from '../mannequin/rig';
 import { runway } from './runway';
+import { heelToToe } from './heelToToe';
 import { fitFootRoll, toeExtension } from './footRoll';
 
 import type { MotionId } from './motionIds';
@@ -34,7 +35,10 @@ export interface MotionClip {
 // and upper-body motion. Fit the foot roll and hip height to this body,
 // then solve both legs from the hips to the planted or swinging ankles.
 // The flat stance at either end gives the garment time to settle.
-const WALK = {
+const RUNWAY_WALK = {
+  tracks: runway, transferRoll: 0.074, transferShift: 0.032, forwardBias: 0.028,
+  passingArc: 1.65, swingRoll: 0, swingBias: 5,
+  lift: (u: number, arc: number) => arc * (0.034 + 0.065 * (1 - 2 * u) ** 2 + 0.07 * (1 - u) ** 4),
   settle: 1.2,          // from the draped pose to the natural stance
   start: 2.8,           // playback begins: standing at ease, the garment settled
   standBefore: 0.4,     // time to transfer weight before travelling
@@ -49,6 +53,17 @@ const WALK = {
   riseTime: 0.48,       // seconds to rise onto the toes or lower the heels at rest
   swing: 0.79,          // in step times
   kneeMargin: 0.0015,   // metres short of full extension, so a knee never locks
+};
+
+// Parallel tracks, a grounded support phase and shorter weight transfers.
+// Keep the same rest period so the cloth settles before either walk starts.
+const EVERYDAY_WALK = {
+  ...RUNWAY_WALK,
+  tracks: heelToToe, transferRoll: 0.029, transferShift: 0.026, forwardBias: 0.012,
+  stepLength: 0.605, stepTime: 0.575, swing: 0.81, kneeMargin: 0.0035, footWidth: 0.079, strideWidth: 0.068,
+  supportPitch: 0, passingArc: 0.9, swingRoll: 0.1, swingBias: -10, armAngle: 0.168, elbowBend: 0.24,
+  // Zero acceleration at release and touchdown prevents the knee snapping straight.
+  lift: (u: number, arc: number) => arc ** 1.5 * (0.027 + 0.12 * (1 - 2 * u) ** 2),
 };
 
 const smoothstep = (value: number) => { const t = Math.min(1, Math.max(0, value)); return t * t * (3 - 2 * t); };
@@ -88,15 +103,19 @@ export interface WalkOptions { trousers?: boolean; footWidth?: number }
 export const TROUSERS_FOOT_WIDTH = 0.11;
 
 export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): MotionClip {
-  const T = WALK.stepTime, N = WALK.steps;
+  const walk = fitted.model === 'male' ? EVERYDAY_WALK : RUNWAY_WALK;
+  const { tracks } = walk;
+  const T = walk.stepTime, N = walk.steps;
   const restTurn = (name: string) => new THREE.Quaternion().setFromRotationMatrix(fitted.rest[boneIndex(fitted, name)]);
   const rest: Record<string, THREE.Quaternion> = {};
   for (const bone of fitted.rig.bones) rest[bone.name] = restTurn(bone.name);
   const centre = boneHead(fitted, 'upperleg01.L').add(boneHead(fitted, 'upperleg01.R')).multiplyScalar(0.5);
   const rootHead = boneHead(fitted, 'root');
 
-  const width = options.footWidth ?? (options.trousers ? TROUSERS_FOOT_WIDTH : WALK.footWidth);
-  const strideWidth = options.trousers || options.footWidth !== undefined ? width : WALK.strideWidth;
+  const clearanceWidth = fitted.motionClearance?.footWidth ?? 0;
+  const width = options.footWidth ?? Math.max(options.trousers ? TROUSERS_FOOT_WIDTH : walk.footWidth, clearanceWidth);
+  const strideWidth = options.trousers || options.footWidth !== undefined ? width : Math.max(walk.strideWidth, clearanceWidth);
+  const armAngle = Math.max(walk.armAngle, fitted.motionClearance?.armAngle ?? 0);
   const legs = (['L', 'R'] as const).map((side) => {
     const hip = boneHead(fitted, `upperleg01.${side}`), knee = boneHead(fitted, `lowerleg01.${side}`), ankle = boneHead(fitted, `foot.${side}`);
     const outward = Math.sign(hip.x) || 1;
@@ -105,8 +124,11 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
     const bend = knee.clone().sub(hip); bend.sub(line.clone().multiplyScalar(bend.dot(line)));
     const toes = [1, 2, 3, 4, 5].map(i => `toe${i}-1.${side}`);
     return {
-      side, hip, ankle, thigh, shin, reach: thigh + shin - WALK.kneeMargin,
+      side, hip, ankle, thigh, shin, reach: thigh + shin - walk.kneeMargin,
       thighRest: knee.clone().sub(hip).normalize(), shinRest: ankle.clone().sub(knee).normalize(),
+      // Follow the slight outward angle of the male feet as the knee bends.
+      // This also keeps two trouser panels clear during the passing step.
+      pole: fitted.model === 'male' ? new THREE.Vector3(outward * 0.16, 0, 1).normalize() : Z_AXIS,
       poleRest: bend.normalize(),
       toes, roll: fitFootRoll(fitted, boneIndex(fitted, `foot.${side}`), toes.map(name => boneIndex(fitted, name))),
       stance: new THREE.Vector3(outward * width - ankle.x, 0, 0),
@@ -116,27 +138,27 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
   });
   const [left, right] = legs;
   // Shorter legs need a shorter stride to avoid a sudden dip at the limit of reach.
-  const S = Math.min(WALK.stepLength, 0.74 * Math.min(left.reach, right.reach)), V = S / T;
+  const S = Math.min(walk.stepLength, 0.74 * Math.min(left.reach, right.reach)), V = S / T;
 
   // Footfalls: the right foot steps first, then the feet alternate; the last step closes the feet.
-  const firstStrike = WALK.start + WALK.standBefore + T;
+  const firstStrike = walk.start + walk.standBefore + T;
   const planted = [0, 0];
   for (let step = 0; step < N; step++) {
     const leg = step % 2 === 0 ? right : left, which = step % 2 === 0 ? 1 : 0;
-    const strike = firstStrike + step * T, toeOff = strike - WALK.swing * T;
+    const strike = firstStrike + step * T, toeOff = strike - walk.swing * T;
     const to = step < N - 1 ? (step + 1) * S : (N - 1) * S, from = planted[which];
     leg.swings.push({ toeOff, strike, from, to, strength: step === 0 ? 0.48 : step === N - 1 ? 0.77 : 1 });
     planted[which] = to;
   }
   const lastStrike = firstStrike + (N - 1) * T, rampIn = firstStrike - T, rampOut = lastStrike - T;
-  const duration = lastStrike + WALK.standAfter;
+  const duration = lastStrike + walk.standAfter;
 
   // Give the opening and closing steps a little more time. Feet, body and
   // camera use the same clock, including when playback jumps to another frame.
   const strideTime = (time: number) => {
     const t = Math.min(duration, Math.max(0, time));
-    const span = lastStrike + WALK.standBefore - WALK.start;
-    const u = (t - WALK.start) / span;
+    const span = lastStrike + walk.standBefore - walk.start;
+    const u = (t - walk.start) / span;
     return u <= 0 || u >= 1 ? t : t + 0.026 * span * (smootherstep(u) - u);
   };
   const forward = (t: number) => t <= rampIn ? 0
@@ -148,10 +170,10 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
   const pace = (t: number) => t <= rampIn || t >= lastStrike ? 0
     : t <= firstStrike ? smoothstep((t - rampIn) / T) : t <= rampOut ? 1 : 1 - smoothstep((t - rampOut) / T);
   const phase = (t: number) => (t - firstStrike) / T;
-  const settling = (t: number) => smootherstep(t / WALK.settle);
+  const settling = (t: number) => smootherstep(t / walk.settle);
 
-  const supportPitch = (t: number) => WALK.supportPitch * smootherstep((t - WALK.start) / WALK.riseTime)
-    * (1 - smootherstep((t - lastStrike) / WALK.riseTime));
+  const supportPitch = (t: number) => walk.supportPitch * smootherstep((t - walk.start) / walk.riseTime)
+    * (1 - smootherstep((t - lastStrike) / walk.riseTime));
   // Step in towards the centre line, opening back out on the last pair of
   // footfalls. Only change tracks in the air, never while rolling on the sole.
   const plantedAt = (leg: typeof left, z: number) => {
@@ -161,24 +183,27 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
   };
   const foot = (which: number, t: number): FootState => {
     const leg = legs[which];
-    if (t < WALK.settle) return { ankle: leg.ankle.clone().addScaledVector(leg.stance, settling(t)), pitch: 0, extension: 0 };
+    if (t < walk.settle) return { ankle: leg.ankle.clone().addScaledVector(leg.stance, settling(t)), pitch: 0, extension: 0 };
     let pitch = supportPitch(t), z = 0;
     for (const swing of leg.swings) {
       // The roll starts well before release and continues through contact.
       const keyTime = (t - swing.strike) / T + 1.5;
-      pitch += swing.strength * runway.heel(keyTime);
+      pitch += swing.strength * tracks.heel(keyTime);
       if (t < swing.toeOff) break;
       if (t < swing.strike) {
         const u = (t - swing.toeOff) / (swing.strike - swing.toeOff);
         const arc = 16 * u ** 2 * (1 - u) ** 2;
-        const progress = smootherstep(u) + 5 * (1 - 2 * u) * (u * (1 - u)) ** 3;
+        // The heel-first walk cancels the cubic term at both ends, keeping
+        // horizontal travel out of the heel strike and the toe release.
+        const progress = smootherstep(u) + walk.swingBias * (1 - 2 * u) * (u * (1 - u)) ** 3;
         // Track the point under the toes. The heel folds first, before the
         // knee carries the foot past its partner and the leg reaches out.
         const offset = plantedAt(leg, swing.from).lerp(plantedAt(leg, swing.to), progress);
-        offset.x += 1.65 * leg.narrowBy * arc ** 2 * (1.24 - 0.48 * u);
-        offset.y += arc * (0.034 + 0.065 * (1 - 2 * u) ** 2 + 0.07 * (1 - u) ** 4);
-        const extension = toeExtension(pitch) * (1 - arc ** 2);
-        return { ankle: leg.ankle.clone().add(offset).add(leg.roll(pitch)), pitch, extension };
+        offset.x += walk.passingArc * leg.narrowBy * arc ** 2 * (1.24 - 0.48 * u);
+        offset.y += walk.lift(u, arc);
+        const rounding = walk.swingRoll * swing.strength;
+        const extension = toeExtension(pitch, rounding) * (1 - arc ** 2);
+        return { ankle: leg.ankle.clone().add(offset).add(leg.roll(pitch, rounding)), pitch, extension };
       }
       z = swing.to;
     }
@@ -198,16 +223,16 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
   const pelvisFrame = (t: number) => {
     const walking = pace(t), g = phase(t);
     const transfer = (1 - walking) * (t < firstStrike
-      ? smootherstep((t - WALK.start) / WALK.standBefore)
-      : smootherstep(1 - (t - lastStrike) / WALK.riseTime));
+      ? smootherstep((t - walk.start) / walk.standBefore)
+      : smootherstep(1 - (t - lastStrike) / walk.riseTime));
     const shift = (t < firstStrike ? 1 : -1) * transfer;
     const rise = left.roll(supportPitch(t));
-    const x = 0.032 * shift + walking * runway.lateral(g);
-    const z = forward(t) + rise.z + walking * (0.028 + runway.advance(g));
-    const roll = 0.074 * shift + walking * runway.roll(g);
+    const x = walk.transferShift * shift + walking * tracks.lateral(g);
+    const z = forward(t) + rise.z + walking * (walk.forwardBias + tracks.advance(g));
+    const roll = walk.transferRoll * shift + walking * tracks.roll(g);
     return {
       walking, roll,
-      turn: turn(Y_AXIS, walking * runway.yaw(g)).multiply(turn(Z_AXIS, roll)),
+      turn: turn(Y_AXIS, walking * tracks.yaw(g)).multiply(turn(Z_AXIS, roll)),
       position: new THREE.Vector3(centre.x + x, 0, centre.z + z),
     };
   };
@@ -220,7 +245,7 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
     const rate = 120, radius = 16, count = Math.ceil(duration * rate);
     const limit: number[] = [];
     for (let i = 0; i <= count; i++) {
-      const t = Math.max(WALK.settle, i / rate), frame = pelvisFrame(t);
+      const t = Math.max(walk.settle, i / rate), frame = pelvisFrame(t);
       limit.push(Math.min(...legs.map((leg, which) => reachHeight(leg, foot(which, t).ankle, frame.position, frame.turn))));
     }
     // At most 3.8 m/s² away from a low point. A raised-cosine average
@@ -244,7 +269,7 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
       return sum / weight;
     });
     return (t: number) => {
-      const f = THREE.MathUtils.clamp(t, WALK.start, lastStrike + WALK.riseTime) * rate, i = Math.floor(f), u = f - i;
+      const f = THREE.MathUtils.clamp(t, walk.start, lastStrike + walk.riseTime) * rate, i = Math.floor(f), u = f - i;
       const key = (n: number) => heights[Math.max(0, Math.min(count, n))];
       // Cubic interpolation also keeps velocities continuous at NeDO's 300 Hz.
       const a = key(i), b = key(i + 1);
@@ -252,7 +277,7 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
       return a + (b - a) * smoothstep(u) + u * (1 - u) * ((1 - u) * m - u * n);
     };
   })();
-  const standingHeight = pelvisHeight(WALK.settle);
+  const standingHeight = pelvisHeight(walk.settle);
 
   /** Thigh and shin turns that put the ankle on its target, the knee bending towards `pole`. */
   const solveLeg = (leg: typeof left, hip: THREE.Vector3, ankle: THREE.Vector3, pole: THREE.Vector3) => {
@@ -283,19 +308,19 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
     return {
       side, outward, fore, fingers,
       // A positive turn about +z lifts an arm on the +x side away from the body.
-      lower: -outward * (Math.atan2(Math.abs(upper.x), -upper.y) - WALK.armAngle),
+      lower: -outward * (Math.atan2(Math.abs(upper.x), -upper.y) - armAngle),
       hinge: upper.clone().cross(fore).normalize(),
-      straighten: WALK.elbowBend - Math.acos(Math.min(1, Math.max(-1, upper.dot(fore)))),
+      straighten: walk.elbowBend - Math.acos(Math.min(1, Math.max(-1, upper.dot(fore)))),
     };
   });
 
   return {
-    id: 'walk', label: 'Walk', duration, start: WALK.start,
+    id: 'walk', label: 'Walk', duration, start: walk.start,
     pose(time) {
       const t = strideTime(time), settled = settling(t), g = phase(t);
       const frame = pelvisFrame(t), walking = frame.walking, pelvisTurn = frame.turn, pelvis = frame.position;
       const feet = [foot(0, t), foot(1, t)];
-      pelvis.y = t < WALK.settle ? centre.y + (standingHeight - centre.y) * settled : pelvisHeight(t);
+      pelvis.y = t < walk.settle ? centre.y + (standingHeight - centre.y) * settled : pelvisHeight(t);
 
       const rotations: Record<string, THREE.Quaternion> = {};
       const set = (bone: string, parent: THREE.Quaternion, world: THREE.Quaternion) => { rotations[bone] = localTurn(rest[bone], parent.clone().invert().multiply(world)); };
@@ -303,7 +328,7 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
 
       // Legs: the knee bends forward; in the draped pose it bent along the leg's own plane.
       legs.forEach((leg, which) => {
-        const pole = leg.poleRest.clone().lerp(Z_AXIS, settled).normalize();
+        const pole = leg.poleRest.clone().lerp(leg.pole, settled).normalize();
         const { thigh, shin } = solveLeg(leg, hipAt(leg, pelvis, pelvisTurn), feet[which].ankle, pole);
         set(`upperleg01.${leg.side}`, pelvisTurn, thigh);
         set(`lowerleg01.${leg.side}`, thigh, shin);
@@ -315,8 +340,8 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
       // Keep the head above the line of travel. The lumbar spine absorbs
       // the pelvic tilt while the chest and shoulders follow the next step.
       const lean = 0.021 * pace(t + 0.16) + 0.009 * walking * Math.sin(2 * Math.PI * g - 0.4);
-      const chest = turn(Y_AXIS, walking * runway.chestYaw(g)).multiply(turn(X_AXIS, lean))
-        .multiply(turn(Z_AXIS, -0.010 * walking * Math.sin(Math.PI * g) - 0.22 * walking * runway.shoulderRoll(g)));
+      const chest = turn(Y_AXIS, walking * tracks.chestYaw(g)).multiply(turn(X_AXIS, lean))
+        .multiply(turn(Z_AXIS, -0.010 * walking * Math.sin(Math.PI * g) - 0.22 * walking * tracks.shoulderRoll(g)));
       const spine4 = pelvisTurn.clone().slerp(chest, 0.12), spine3 = pelvisTurn.clone().slerp(chest, 0.32);
       set('spine04', pelvisTurn, spine4); set('spine03', spine4, spine3); set('spine02', spine3, chest);
       const gaze = turn(Y_AXIS, -0.015 * walking * Math.cos(Math.PI * g - 0.44)).multiply(turn(X_AXIS, 0.009 * walking * Math.sin(2 * Math.PI * g - 1)));
@@ -326,21 +351,21 @@ export function createWalkClip(fitted: FittedRig, options: WalkOptions = {}): Mo
       const momentum = pace(t - 0.10);
       for (const arm of arms) {
         const armPhase = g + (arm.side === 'L' ? 0 : 1);
-        const shrug = walking * runway.shoulderRoll(g) - 0.21 * frame.roll;
+        const shrug = walking * tracks.shoulderRoll(g) - 0.21 * frame.roll;
         const clavicle = chest.clone().multiply(turn(Z_AXIS, -arm.outward * 0.095 * settled + shrug));
         const shoulder = chest.clone().multiply(turn(Z_AXIS, arm.outward * 0.24 * settled + shrug));
         set(`clavicle.${arm.side}`, chest, clavicle);
         set(`shoulder01.${arm.side}`, clavicle, shoulder);
-        const swing = runway.swing(armPhase) * momentum;
+        const swing = tracks.swing(armPhase) * momentum;
         const upper = chest.clone().multiply(turn(X_AXIS, 0.044 * settled - swing))
           .multiply(turn(Z_AXIS, arm.lower * settled + 0.25 * frame.roll + 0.6 * shrug));
-        const bend = arm.straighten * settled + runway.elbow(armPhase) * momentum;
+        const bend = arm.straighten * settled + tracks.elbow(armPhase) * momentum;
         const forearm = upper.clone().multiply(turn(arm.hinge, bend));
         // Turn the thumbs forward, sharing the rotation across the forearm and wrist.
         const palmTurn = -arm.outward * 0.59 * settled;
         const lower = forearm.clone().multiply(turn(arm.fore, palmTurn * 0.6));
         const hand = forearm.clone().multiply(turn(arm.fore, palmTurn))
-          .multiply(turn(X_AXIS, runway.wrist(armPhase) * momentum));
+          .multiply(turn(X_AXIS, tracks.wrist(armPhase) * momentum));
         set(`upperarm01.${arm.side}`, shoulder, upper);
         set(`lowerarm01.${arm.side}`, upper, forearm);
         set(`lowerarm02.${arm.side}`, forearm, lower);

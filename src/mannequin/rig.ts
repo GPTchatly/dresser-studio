@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { appAssetUrls } from '../assets/registry';
 import { appFetch } from '../boot/appFetch';
+import { mannequinMotionClearance } from './geometry';
 
 export interface RigBone {
   name: string;
@@ -33,6 +34,8 @@ export interface MannequinRig {
 }
 
 export interface FittedRig {
+  model: 'female' | 'male';
+  motionClearance?: { footWidth: number; armAngle: number };
   rig: MannequinRig;
   /** Joint positions of this body in metres, three per joint. */
   joints: Float64Array;
@@ -166,7 +169,7 @@ export function fitMannequinRig(rig: MannequinRig, geometry: THREE.BufferGeometr
     inverseRest.push(matrix.clone().invert());
     restLocal.push(bone.parent < 0 ? matrix.clone() : inverseRest[bone.parent].clone().multiply(matrix));
   }
-  return { rig, joints, rest, restLocal, inverseRest, bindPositions };
+  return { model: geometry.userData.model === 'male' ? 'male' : 'female', motionClearance: mannequinMotionClearance(geometry), rig, joints, rest, restLocal, inverseRest, bindPositions };
 }
 
 function poseRotation(fitted: FittedRig, pose: RigPose): (THREE.Quaternion | undefined)[] {

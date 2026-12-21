@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BodyModel } from '../types/mannequin';
 import { appAssetUrls, fetchPacked } from '../assets/registry';
 
 // NEW: bundled CC0 MakeHuman graphical data; no external model service is used.
@@ -8,6 +9,8 @@ export interface SparseMorph {
 }
 
 export interface MannequinAssets {
+  /** Same topology, skinning, UVs and attachments, with distinct rest coordinates. */
+  male?: MannequinAssets;
   positions: Float32Array;
   indices: Uint16Array;
   morphs: ReadonlyMap<string, SparseMorph>;
@@ -73,7 +76,9 @@ interface PackedBoundMesh {
   binding: number[];
 }
 
+type Point = [number, number, number];
 interface PackedAssets {
+  male?: { positions: number[]; landmarks: Record<string, Point>; eyeTargets: Record<'L' | 'R', Point> };
   version: number;
   positions: number[];
   indices: number[];
@@ -172,7 +177,7 @@ export function parseMannequinAssets(value: unknown): MannequinAssets {
         upperLid: parseSparse(eye.upperLid, count), lowerLid: parseSparse(eye.lowerLid, count) };
     }
   }
-  return {
+  const shared: MannequinAssets = {
     positions: new Float32Array(packed.positions), indices,
     morphs, weights, landmarks, groups: packed.groups, baseHeightM: packed.baseHeightM,
     sourceCommit: packed.sourceCommit,
@@ -182,11 +187,35 @@ export function parseMannequinAssets(value: unknown): MannequinAssets {
     ...(packed.hairCage ? { hairCage: parseBoundMesh(packed.hairCage, count) } : {}),
     ...(packed.masks && typeof packed.masks.file === 'string' && /^[\w.-]+\.png$/.test(packed.masks.file) ? { masksFile: packed.masks.file } : {}),
   };
+  if (packed.male) {
+    const { positions, landmarks: joints, eyeTargets } = packed.male;
+    const valid = (p: Point) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
+    if (!Array.isArray(positions) || positions.length !== packed.positions.length || !positions.every(Number.isFinite)
+      || !joints || !Object.keys(landmarks).every(name => valid(joints[name]))
+      || !eyeTargets || !valid(eyeTargets.L) || !valid(eyeTargets.R)) throw new Error('Invalid male mannequin data.');
+    shared.male = {
+      ...shared, positions: new Float32Array(positions),
+      // Exclude the female bust masks from NeDO's collision-only rounding.
+      weights: new Map([...weights].filter(([name]) => !name.startsWith('breast.'))),
+      landmarks: Object.fromEntries(Object.keys(landmarks).map(name => [name, new THREE.Vector3(...joints[name])])),
+      ...(eyes ? { eyes: {
+        L: { ...eyes.L, target: new THREE.Vector3(...eyeTargets.L) },
+        R: { ...eyes.R, target: new THREE.Vector3(...eyeTargets.R) },
+      } } : {}),
+    };
+  }
+  return shared;
+}
+
+export function assetsForBody(assets: MannequinAssets, model?: BodyModel): MannequinAssets {
+  if (model !== 'male') return assets;
+  if (!assets.male) throw new Error('The model bundle is missing the male mannequin.');
+  return assets.male;
 }
 
 export function loadMannequinAssets(): Promise<MannequinAssets> {
   if (!cached) {
-    // ONLINE: the 2.3 MB model is published as gzip parts under the 600 KB file cap.
+    // ONLINE: the shared model is published as gzip parts under the 600 KB file cap.
     cached = fetchPacked(appAssetUrls().modelParts, 'The mannequin could not be loaded.')
       .then((bytes) => parseMannequinAssets(JSON.parse(new TextDecoder().decode(bytes)) as unknown))
       .catch((error: unknown) => {

@@ -65,7 +65,7 @@ export interface LegSlice {
   /** Nearest approach of the body (collision relief included) to the middle on this side, mm (loops only; Infinity above). */
   innerX: number;
 }
-export interface LegsGeometry { crotchYmm: number; left: LegSlice[]; right: LegSlice[]; pose: string }
+export interface LegsGeometry { outseamGapMm: number; crotchYmm: number; left: LegSlice[]; right: LegSlice[]; pose: string }
 
 const cache = new WeakMap<THREE.BufferGeometry, LegsGeometry>();
 
@@ -197,7 +197,11 @@ export function measureLegs(geometry: THREE.BufferGeometry): LegsGeometry | unde
     }
   }
   for (const list of [left, right]) for (const slice of list as Array<LegSlice & { outline?: Vec2[] }>) delete slice.outline;
-  const result: LegsGeometry = { crotchYmm: crotchMm, left, right, pose: metadata.pose };
+  // Along the sharper changes in the male calf and thigh, straight triangles
+  // between adjacent rows can cut across the opposite panel. Add clearance
+  // at the outseam only. NeDO closes this gap without changing the pattern.
+  const outseamGapMm = metadata.model === 'male' ? 8 : LEG_START_GAP_MM;
+  const result: LegsGeometry = { outseamGapMm, crotchYmm: crotchMm, left, right, pose: metadata.pose };
   cache.set(geometry, result);
   return result;
 }
@@ -472,7 +476,7 @@ export function arrangeLegPieces(legPieces: PatternPiece[], assignments: LegAssi
       if (lowW < 0 && highW > 0 && !ws.includes(0)) ws.push(0);
       const makeRow = (w: number) => {
         const y = heightOf(w), slice = sliceAt(slices, y), path = rowPath(slice.cx, slice.cz, slice.xS, slice.zA, slice.zB, slice.radii);
-        const k = Math.max(1, (reach(w) + 2 * LEG_START_GAP_MM) / Math.max(1, path.length));
+        const k = Math.max(1, (reach(w) + LEG_START_GAP_MM + legs.outseamGapMm) / Math.max(1, path.length));
         return [round(w), round(y), Math.round(k * 10000) / 10000, slice.kind, round(slice.cx), round(slice.cz), round(slice.xS), round(slice.zA), round(slice.zB), ...slice.radii.map(round)];
       };
       const built = ws.sort((a, b) => a - b).map(makeRow);

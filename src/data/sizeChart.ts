@@ -8,13 +8,11 @@ import type { BodyMeasurements, BreastShape } from '../types/mannequin';
  * - inseamCm is the sheet's Schritthöhe (crotch height from the floor), which is what the app's inseam sets;
  * - shoulderWidthCm is derived, since the sheet has no across-the-shoulders value:
  *   2 × (Halslochbreite ½ + Schulterbreite × cos 20°).
- * Sizes the mannequin cannot make are left out (checked in tests/body-sizes.test.mjs):
- * - 32 (bust 76, underbust 68): the mannequin's chest at bust height was at least 77.6 cm on that underbust
- *   (since the chest fit of 10 December 2026 it measures 75.6 cm, so 32 could be added);
- * - 56 and 58: underbust 122 and 128 cm, above the mannequin's 120 cm limit; 60 also has bust 146 > 140.
+ * Sizes 28–30 and 60–68 extend the table using the adjacent size increments.
+ * These are approximate avatar presets, not published garment-size standards.
  */
 export const SIZE_CHART_SOURCE = 'DOB size table 1994 (Europa-Lehrmittel), height 168 cm';
-export const SIZE_IDS = ['34', '36', '38', '40', '42', '44', '46', '48', '50', '52', '54'] as const;
+export const SIZE_IDS = ['28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50', '52', '54', '56', '58', '60', '62', '64', '66', '68'] as const;
 export type SizeId = typeof SIZE_IDS[number];
 
 export interface ChartSize {
@@ -29,6 +27,9 @@ const row = (id: SizeId, letter: string, bustCm: number, underbustCm: number, wa
 
 export const SIZE_CHART: readonly ChartSize[] = [
   //   size  letter  bust underbust waist  hips  upper arm thigh inseam shoulder
+  row('28', '',      68,  62,  56,    78,  24.4, 46.6, 81.9, 33.6),
+  row('30', '',      72,  65,  59,    82,  25.0, 48.4, 81.5, 34.1),
+  row('32', '',      76,  68,  62,    86,  25.6, 50.2, 81.1, 34.8),
   row('34', 'S',     80,  71,  65,    90,  26.2, 52.0, 80.7, 35.2),
   row('36', 'M',     84,  74,  68,    94,  26.8, 53.8, 80.3, 35.5),
   row('38', 'M/L',   88,  77,  72,    97,  28.0, 55.6, 79.9, 35.9),
@@ -40,12 +41,20 @@ export const SIZE_CHART: readonly ChartSize[] = [
   row('50', 'XXXL', 116, 104, 101,   119,  36.4, 67.2, 77.1, 39.8),
   row('52', 'XXXL', 122, 110, 107.5, 124,  38.2, 69.4, 76.5, 40.6),
   row('54', 'XXXL', 128, 116, 114,   129,  40.0, 71.6, 75.9, 41.3),
+  row('56', '',     134, 122, 120.5, 134,  41.8, 73.8, 75.3, 42.1),
+  row('58', '',     140, 128, 127,   139,  43.6, 76.0, 74.7, 42.9),
+  row('60', '',     146, 134, 133.5, 144,  45.4, 78.2, 74.1, 43.7),
+  row('62', '',     152, 140, 140,   149,  47.2, 80.4, 73.5, 44.5),
+  row('64', '',     158, 146, 146.5, 154,  49.0, 82.6, 72.9, 45.3),
+  row('66', '',     164, 152, 153,   159,  50.8, 84.8, 72.3, 46.1),
+  row('68', '',     170, 158, 159.5, 164,  52.6, 87.0, 71.7, 46.9),
 ];
 
 /** Chart sizes keep a neutral breast shape; the chart's bust and underbust set the breast size. */
 export const CHART_BREASTS: Readonly<BreastShape> = { fullness: 0, projection: 0, lift: 0, spacing: 0, firmness: 0.5 };
 
 export const isSizeId = (value: unknown): value is SizeId => typeof value === 'string' && (SIZE_IDS as readonly string[]).includes(value);
+export const isExtendedSize = (id: SizeId): boolean => Number(id) < 32 || Number(id) > 58;
 export const chartSize = (id: SizeId): ChartSize => SIZE_CHART.find((size) => size.id === id)!;
 /**
  * The sheet's international equivalents, where it gives them. French sizes are shown for 34–44 only: from 46 the
@@ -62,4 +71,4 @@ export function sizeEquivalents(id: SizeId): string {
   return [fr && `FR ${fr}`, it && `IT ${it}`, uk && `UK ${uk}`].filter(Boolean).join(' · ');
 }
 /** "38 · M/L". */
-export const sizeLabel = (id: SizeId): string => `${id} · ${chartSize(id).letter}`;
+export const sizeLabel = (id: SizeId): string => chartSize(id).letter ? `${id} · ${chartSize(id).letter}` : id;

@@ -4,15 +4,16 @@ import type { ReactNode } from 'react';
 import { RotateCcw, Plus, Trash2, Upload, ArrowRightLeft, Link2, Info, Download, X, Play, Pause } from 'lucide-react';
 import type { DrapeState } from './Viewport3D';
 import type { BodyMeasurements, BodySettings, BreastShape, SimulationSettings } from '../types/mannequin';
-import { BODY_CONTROL_RANGES, DEFAULT_BODY_SETTINGS, sanitizeBodySettings } from '../types/mannequin';
+import { BODY_CONTROL_RANGES, resetBody, sanitizeBodySettings, switchBodyModel } from '../types/mannequin';
 import type { FabricPreset, FabricPrint, PatternPiece, Point2D, PrintKind, SeamLink } from '../types/garment';
 import { createPrintCanvas, defaultPrint, hasPrint, kindInfo, MAX_REPEAT_MM, MIN_REPEAT_MM, MOTIF_LAYOUT_KEYS, MOTIF_LAYOUTS, MOTIF_SHAPE_KEYS, MOTIF_SHAPES, PRINT_COLOUR_KEYS, PRINT_KINDS, TARTAN_SETTS, tileAspect } from '../fabric/prints';
 import { embedPrintImages, IMAGE_TYPES, loadPrintImage, printImageEvents, readEmbeddedImages, restoreEmbeddedImages } from '../fabric/printImages';
 import { addToLibrary, designKey, LIBRARY_FORMAT, libraryImageIds, loadLibrary, mergeLibrary, PRINT_DESIGNS, readLibraryFile, storeLibrary } from '../fabric/printLibrary';
 import type { PrintDesign, SavedPrint } from '../fabric/printLibrary';
 import { FABRIC_PRESETS } from '../data/templates';
-import { chartSize, SIZE_CHART, sizeEquivalents, sizeLabel } from '../data/sizeChart';
+import { chartSize, isExtendedSize, SIZE_CHART, sizeEquivalents, sizeLabel } from '../data/sizeChart';
 import type { SizeId } from '../data/sizeChart';
+import { formatBodyLength, fromCentimetres, measurementUnit, toCentimetres, type MeasurementSystem } from '../data/measurementUnits';
 import { isAdjusted, shapeOf, sizeChanges } from '../project/bodySizes';
 import type { SizeMemory } from '../project/bodySizes';
 import { computePolygonMetrics } from '../physics/clothMesh';
@@ -96,10 +97,11 @@ function Fold({ title, hint, open = false, className = '', children }: { title: 
   return <details className={`panel-section ${className}`} open={open}><summary>{title}{hint !== undefined && <span className="subtle">{hint}</span>}</summary><div className="fold-body">{children}</div></details>;
 }
 
-export function BodyPanel({ body, onChange, onImportMeasurements, onVisibility, visible, appearance, onAppearanceChange, sizeMemory, onChooseSize, onResetSize, onResetSizes, onDrapeSizes, comparing, onCompareSizes, patternCount = 1, fittingPatterns, onFitPatterns, legsOpenedDeg = 0 }: {
+export function BodyPanel({ body, onChange, onImportMeasurements, onVisibility, visible, appearance, onAppearanceChange, sizeMemory, onChooseSize, onResetSize, onResetSizes, onDrapeSizes, comparing, onCompareSizes, patternCount = 1, fittingPatterns, onFitPatterns, legsOpenedDeg = 0, measurementSystem = 'metric', onMeasurementSystemChange }: {
   body: BodySettings; onChange: (body: BodySettings, group?: string) => void; onImportMeasurements: () => void; onVisibility: () => void; visible: boolean;
   /** NEW (trousers): how far the shown body's legs were opened at the hip for the trousers on it, in degrees. */
   legsOpenedDeg?: number;
+  measurementSystem?: MeasurementSystem; onMeasurementSystemChange?: (system: MeasurementSystem) => void;
   /** NEW (body sizes): the adjusted sizes in this browser; choose a size (undefined = Custom); go back to the chart values. */
   sizeMemory: SizeMemory; onChooseSize: (size: SizeId | undefined) => void; onResetSize: () => void; onResetSizes: (sizes: SizeId[]) => void;
   /** NEW (body sizes stage 2): opens Drape sizes…. */
@@ -111,20 +113,36 @@ export function BodyPanel({ body, onChange, onImportMeasurements, onVisibility, 
   /** NEW (appearance): finish of the surface; its colour stays Surface colour. */
   appearance: AppearanceSettings; onAppearanceChange: (appearance: AppearanceSettings, group?: string) => void;
 }) {
+  const male = body.model === 'male';
+  const unit = measurementUnit(measurementSystem);
+  const display = (value: number) => formatBodyLength(value, measurementSystem, 0);
+  const measureLabel = (key: keyof BodyMeasurements) => male && key === 'bustCm' ? t('body.chest')
+    : male && key === 'underbustCm' ? t('body.lowerChest') : t(BODY_CONTROL_RANGES[key].labelKey);
   const updateMeasure = (key: keyof BodyMeasurements, value: number) => onChange(sanitizeBodySettings({ ...body, measurements: { ...body.measurements, [key]: value } }), `body-${key}`);
   return <>
-    <div className="panel-heading"><h2>{t('shell.stepAvatar')}</h2><button className="icon-button" title={t('body.resetTitle')} onClick={() => onChange(structuredClone(DEFAULT_BODY_SETTINGS))}><RotateCcw size={16}/></button></div>
-    <p className="panel-intro">{t('body.intro')}</p>
-    <SizeChooser body={body} sizeMemory={sizeMemory} onChooseSize={onChooseSize} onResetSize={onResetSize} onResetSizes={onResetSizes} patternCount={patternCount}/>
-    <div className="body-summary"><span>{body.measurements.heightCm.toFixed(0)}<small>{t('body.summaryHeight')}</small></span><span>{body.measurements.bustCm.toFixed(0)}<small>{t('body.summaryBust')}</small></span><span>{body.measurements.hipsCm.toFixed(0)}<small>{t('body.summaryHips')}</small></span></div>
+    <div className="panel-heading"><h2>{t('shell.stepAvatar')}</h2><button className="icon-button" title={t('body.resetTitle')} onClick={() => onChange(resetBody(body))}><RotateCcw size={16}/></button></div>
+    <div className="view-switch mannequin-switch" role="group" aria-label={t('body.model')}>
+      {(['female', 'male'] as const).map(model => {
+        const selected = model === (body.model ?? 'female');
+        return <button key={model} type="button" className={selected ? 'selected' : ''} aria-pressed={selected}
+          onClick={() => { if (!selected) onChange(switchBodyModel(body, model)); }}>{model === 'male' ? t('body.male') : t('body.female')}</button>;
+      })}
+    </div>
+    <div className="toggle-row measurement-system"><span>{t('body.units')}</span><div className="view-switch" role="group" aria-label={t('body.units')}>
+      {(['metric', 'imperial'] as const).map(system => <button key={system} type="button" className={system === measurementSystem ? 'selected' : ''} aria-pressed={system === measurementSystem} onClick={() => onMeasurementSystemChange?.(system)}>{t(system === 'metric' ? 'body.metric' : 'body.imperial')}</button>)}
+    </div></div>
+    <p className="panel-intro">{male ? t('body.maleIntro') : t('body.intro')}</p>
+    {male && patternCount > 1 && <p className="fine-print avatar-shared">{t('body.sharedBy', { count: patternCount })}</p>}
+    {!male && <SizeChooser measurementSystem={measurementSystem} body={body} sizeMemory={sizeMemory} onChooseSize={onChooseSize} onResetSize={onResetSize} onResetSizes={onResetSizes} patternCount={patternCount}/>}
+    <div className="body-summary"><span>{display(body.measurements.heightCm)}<small>{t('body.summaryHeight', { unit })}</small></span><span>{display(body.measurements.bustCm)}<small>{t(male ? 'body.summaryChest' : 'body.summaryBust', { unit })}</small></span><span>{display(body.measurements.hipsCm)}<small>{t('body.summaryHips', { unit })}</small></span></div>
     {legsOpenedDeg > 0 && <p className="fine-print legs-opened-note">{t('body.legsOpened', { degrees: legsOpenedDeg.toFixed(1) })}</p>}
-    <Fold title={t('body.measurements')} hint="cm">
-      {(Object.keys(BODY_CONTROL_RANGES) as (keyof BodyMeasurements)[]).map((key) => <NumberControl key={key} label={t(BODY_CONTROL_RANGES[key].labelKey)} value={body.measurements[key]} min={BODY_CONTROL_RANGES[key].min} max={BODY_CONTROL_RANGES[key].max} onChange={(value) => updateMeasure(key, value)} />)}
+    <Fold title={t('body.measurements')} hint={unit}>
+      {(Object.keys(BODY_CONTROL_RANGES) as (keyof BodyMeasurements)[]).map((key) => <NumberControl key={key} label={measureLabel(key)} unit={unit} step={measurementSystem === 'imperial' ? 0.1 : 1} value={fromCentimetres(body.measurements[key], measurementSystem)} min={fromCentimetres(BODY_CONTROL_RANGES[key].min, measurementSystem)} max={fromCentimetres(BODY_CONTROL_RANGES[key].max, measurementSystem)} onChange={(value) => updateMeasure(key, toCentimetres(value, measurementSystem))} />)}
     </Fold>
-    <Fold title={t('body.breastShape')} hint={t('body.breastControls', { count: BREAST_FIELDS.length })}>
+    {!male && <Fold title={t('body.breastShape')} hint={t('body.breastControls', { count: BREAST_FIELDS.length })}>
       <p className="fine-print">{t('body.breastNote')}</p>
       {BREAST_FIELDS.map(({ key, nameKey, leftKey, rightKey }) => <label className="shape-control" key={key}><span>{t(nameKey)}<output>{Math.round(body.breasts[key] * 100)}</output></span><input type="range" aria-label={t(nameKey)} min={key === 'firmness' ? 0 : -1} max={1} step={0.05} value={body.breasts[key]} onChange={(event) => onChange({ ...body, breasts: { ...body.breasts, [key]: event.target.valueAsNumber } }, `breasts-${key}`)}/><small><span>{t(leftKey)}</span><span>{t(rightKey)}</span></small></label>)}
-    </Fold>
+    </Fold>}
     <Fold title={t('look.title')} hint={t('look.hint')}><label className="toggle-row">{t('look.showMannequin')}<input type="checkbox" checked={visible} onChange={onVisibility}/></label><label className="toggle-row">{t('look.measurementGuides')}<input type="checkbox" checked={body.showMeasurements} onChange={(event) => onChange({ ...body, showMeasurements: event.target.checked }, 'body-display')}/></label><label className="toggle-row">{t('look.surfaceColour')}<input type="color" aria-label={t('look.mannequinColour')} value={body.color} onChange={(event) => onChange({ ...body, color: event.target.value }, 'body-colour')}/></label>
       {/* NEW (appearance step 2): skin shades are quick picks for Surface colour; the finish decides how it is drawn. */}
       <div className="skin-shades" role="group" aria-label={t('look.skinShades')}>{SKIN_SHADES.map((shade, index) => <button key={shade} type="button" className={`skin-shade ${body.color.toLowerCase() === shade ? 'selected' : ''}`} style={{ background: shade }} title={t('look.shade', { number: index + 1 })} aria-label={t('look.skinShade', { number: index + 1 })} aria-pressed={body.color.toLowerCase() === shade} onClick={() => onChange({ ...body, color: shade }, 'body-colour')}/>)}</div>
@@ -137,15 +155,16 @@ export function BodyPanel({ body, onChange, onImportMeasurements, onVisibility, 
         <label className="shape-control"><span>{t('look.eyeOpening')}<output>{t(EYE_OPENING_KEYS[eyeOpeningLabel(appearance.eyes.openness)])}</output></span><input type="range" aria-label={t('look.eyeOpening')} min={0} max={1} step={0.05} value={appearance.eyes.openness} onChange={(event) => onAppearanceChange({ ...appearance, eyes: { ...appearance.eyes, openness: event.target.valueAsNumber } }, 'appearance-eye-opening')}/><small><span>{t('look.eyeClosed')}</span><span>{t('look.eyeWide')}</span></small></label>
       </>}
       <HairControls appearance={appearance} onAppearanceChange={onAppearanceChange}/></Fold>
-    <Fold title={t('body.compare')} hint={t('body.compareHint')}><SizeTools onDrapeSizes={onDrapeSizes} comparing={comparing} onCompareSizes={onCompareSizes} patternCount={patternCount} fittingPatterns={fittingPatterns} onFitPatterns={onFitPatterns}/></Fold>
+    <Fold title={t('body.compare')} hint={male ? undefined : t('body.compareHint')}><SizeTools onDrapeSizes={male ? undefined : onDrapeSizes} comparing={comparing} onCompareSizes={male ? undefined : onCompareSizes} patternCount={patternCount} fittingPatterns={fittingPatterns} onFitPatterns={onFitPatterns}/></Fold>
     <button className="button secondary full" onClick={onImportMeasurements}><Upload size={15}/>{t('body.importMeasurements')}</button>
     <p className="fine-print">{t('body.meshNote')} <a href="https://static.makehumancommunity.org/mpfb/faq/build_other_chargen.html" target="_blank" rel="noreferrer">{t('body.modelSource')}</a></p>
   </>;
 }
 
 // NEW (body sizes): Custom and the chart sizes, the active size's chart values, and Back to chart values.
-function SizeChooser({ body, sizeMemory, onChooseSize, onResetSize, onResetSizes, patternCount = 1 }: { body: BodySettings; sizeMemory: SizeMemory; onChooseSize: (size: SizeId | undefined) => void; onResetSize: () => void; onResetSizes: (sizes: SizeId[]) => void; patternCount?: number }) {
+function SizeChooser({ body, sizeMemory, onChooseSize, onResetSize, onResetSizes, patternCount = 1, measurementSystem }: { measurementSystem: MeasurementSystem; body: BodySettings; sizeMemory: SizeMemory; onChooseSize: (size: SizeId | undefined) => void; onResetSize: () => void; onResetSizes: (sizes: SizeId[]) => void; patternCount?: number }) {
   const size = body.size, chart = size ? chartSize(size).measurements : null, adjusted = !!size && isAdjusted(size, shapeOf(body));
+  const display = (value: number) => formatBodyLength(value, measurementSystem);
   // NEW (size resets): every size you adjusted, each with its own reset, and one reset for all (asked once more first).
   const adjustedSizes = SIZE_CHART.filter(({ id }) => sizeMemory[id]).map(({ id }) => id), [confirmAll, setConfirmAll] = useState(false);
   useEffect(() => { if (adjustedSizes.length < 2) setConfirmAll(false); }, [adjustedSizes.length]);
@@ -158,9 +177,9 @@ function SizeChooser({ body, sizeMemory, onChooseSize, onResetSize, onResetSizes
     {patternCount > 1 && <p className="fine-print avatar-shared">{t('body.sharedBy', { count: patternCount })}</p>}
     {size && chart ? <div className="size-note">
       <div className="size-note-title"><strong>{t('shell.sizeUpper', { size: sizeLabel(size) })}</strong>{adjusted && <span className="size-badge">{t('body.adjustedBadge')}</span>}<small>{sizeEquivalents(size)}</small></div>
-      <small>{t('body.chart', { bust: chart.bustCm, underbust: chart.underbustCm, waist: chart.waistCm, hips: chart.hipsCm, height: chart.heightCm })}</small>
+      <small>{t('body.chart', { bust: display(chart.bustCm), underbust: display(chart.underbustCm), waist: display(chart.waistCm), hips: display(chart.hipsCm), height: display(chart.heightCm), unit: measurementUnit(measurementSystem) })}</small>
       {adjusted && <button type="button" className="button secondary full" onClick={onResetSize}><RotateCcw size={13}/>{t('body.backToChart')}</button>}
-      <p className="fine-print">{t('body.chartNote')}</p>
+      <p className="fine-print">{t(isExtendedSize(size) ? 'body.extendedChartNote' : 'body.chartNote')}</p>
     </div> : <p className="fine-print size-note-custom">{t('body.customNote')}</p>}
     {adjustedSizes.length > 0 && <div className="adjusted-sizes">
       <div className="adjusted-sizes-title"><strong>{t('body.adjustedSizes')}</strong>
@@ -168,20 +187,20 @@ function SizeChooser({ body, sizeMemory, onChooseSize, onResetSize, onResetSizes
       {confirmAll && <div className="adjusted-sizes-confirm" role="alert"><span>{t('body.resetAllConfirm', { count: adjustedSizes.length })}</span>
         <button type="button" className="button secondary compact" onClick={() => { setConfirmAll(false); onResetSizes(adjustedSizes); }}>{t('body.resetAll')}</button>
         <button type="button" className="button ghost compact" onClick={() => setConfirmAll(false)}>{t('body.keep')}</button></div>}
-      <ul>{adjustedSizes.map((id) => <li key={id} className={size === id ? 'current' : ''}><strong>{id}</strong><span>{sizeChanges(id, sizeMemory[id]!).join(' · ')}</span>
+      <ul>{adjustedSizes.map((id) => <li key={id} className={size === id ? 'current' : ''}><strong>{id}</strong><span>{sizeChanges(id, sizeMemory[id]!, measurementSystem).join(' · ')}</span>
         <button type="button" className="icon-button" title={t('body.resetSizeTitle', { size: id })} aria-label={t('body.resetSize', { size: id })} onClick={() => onResetSizes([id])}><RotateCcw size={13}/></button></li>)}</ul>
     </div>}
   </div>;
 }
 
 // Draping a run of sizes, and the side-by-side views of sizes and of patterns.
-function SizeTools({ onDrapeSizes, comparing, onCompareSizes, patternCount = 1, fittingPatterns, onFitPatterns }: { onDrapeSizes: () => void; comparing?: boolean; onCompareSizes?: () => void; patternCount?: number; fittingPatterns?: boolean; onFitPatterns?: () => void }) {
+function SizeTools({ onDrapeSizes, comparing, onCompareSizes, patternCount = 1, fittingPatterns, onFitPatterns }: { onDrapeSizes?: () => void; comparing?: boolean; onCompareSizes?: () => void; patternCount?: number; fittingPatterns?: boolean; onFitPatterns?: () => void }) {
   return <>
-    <button type="button" className="button secondary full" title={t('body.drapeSizesTitle')} onClick={onDrapeSizes}>{t('body.drapeSizes')}</button>
+    {onDrapeSizes && <button type="button" className="button secondary full" title={t('body.drapeSizesTitle')} onClick={onDrapeSizes}>{t('body.drapeSizes')}</button>}
     {onCompareSizes && <button type="button" className={`button secondary full compare-sizes-button ${comparing ? 'active' : ''}`} aria-pressed={!!comparing} title={t('body.compareSizesTitle')} onClick={onCompareSizes}>{comparing ? t('body.backToFitting') : t('body.compareSizes')}</button>}
     {onFitPatterns && <button type="button" className={`button secondary full compare-sizes-button fit-patterns-button ${fittingPatterns ? 'active' : ''}`} aria-pressed={!!fittingPatterns} disabled={patternCount < 2 && !fittingPatterns}
       title={patternCount < 2 ? t('body.fitNeedsTwo') : t('body.fitPatternsTitle')} onClick={onFitPatterns}>{fittingPatterns ? t('body.backToFitting') : t('body.fitPatterns')}</button>}
-    <p className="fine-print">{t('body.drapeSizesNote')}</p>
+    {onDrapeSizes && <p className="fine-print">{t('body.drapeSizesNote')}</p>}
   </>;
 }
 
@@ -460,7 +479,8 @@ function AllowanceControls({ piece, edgeIndex, onEdgeChange, onPick, onUpdate }:
 }
 
 // UPDATED: the selected-piece panel exposes arrangement before the detailed allowance controls.
-export function PiecesPanel({ pieces, selectedId, onSelect, onUpdate, onDelete, onDuplicate, onImport, onMirror, allowanceEdgeIndex, onAllowanceEdgeChange, onStartAllowance, onArrangePair, onPlaceRelative, onPlaceBody, onFocusPiece, onNudge, onAutoAlign, trouserFit = null, startControl }: {
+export function PiecesPanel({ pieces, selectedId, onSelect, onUpdate, onDelete, onDuplicate, onImport, onMirror, allowanceEdgeIndex, onAllowanceEdgeChange, onStartAllowance, onArrangePair, onPlaceRelative, onPlaceBody, onFocusPiece, onNudge, onAutoAlign, trouserFit = null, startControl, measurementSystem = 'metric' }: {
+  measurementSystem?: MeasurementSystem;
   onMirror: PiecePlacementControlsProps['onMirror']; onArrangePair: PiecePlacementControlsProps['onArrangePair'];
   onAutoAlign: PiecePlacementControlsProps['onAutoAlign']; onNudge: PiecePlacementControlsProps['onNudge']; onPlaceRelative: PiecePlacementControlsProps['onPlaceRelative']; onPlaceBody: PiecePlacementControlsProps['onPlaceBody']; onFocusPiece: PiecePlacementControlsProps['onFocusPiece'];
   allowanceEdgeIndex: number; onAllowanceEdgeChange: (edge: number) => void; onStartAllowance: () => void;
@@ -487,10 +507,10 @@ export function PiecesPanel({ pieces, selectedId, onSelect, onUpdate, onDelete, 
     {startControl}
     <div className="piece-list">{pieces.map((item, index) => <button key={item.id} className={`piece-row ${item.id === selectedId ? 'selected' : ''}`} onClick={() => onSelect(item.id)}><span className={`piece-number ${item.side === 'back' ? 'back' : ''}`}>{index + 1}</span><span><strong>{item.name}</strong><small>{t('pieces.rowSummary', { side: item.side === 'back' ? t('pieces.back') : t('pieces.front'), count: pieceVertices(item).length, holes: item.holes?.length ? t('pieces.holeCount', { count: item.holes.length }) : '' })}</small></span></button>)}</div>
     {/* NEW (i18n, M2/M3): the rows come from src/project/trouserFit.ts and stay as written (M4). */}
-    {trouserFit && <Fold title={t('pieces.trouserFit')} hint="cm" className="trouser-fit" open>
+    {trouserFit && <Fold title={t('pieces.trouserFit')} hint={measurementUnit(measurementSystem)} className="trouser-fit" open>
       <table><thead><tr><th/><th>{t('pieces.fitPattern')}</th><th>{t('pieces.fitBody')}</th><th>{t('pieces.fitEase')}</th></tr></thead>
         <tbody>{trouserFit.rows.map((row) => <tr key={row.label} title={row.title}><th>{row.label}</th><td>{row.pattern}</td><td>{row.body}</td><td>{row.ease}</td></tr>)}</tbody></table>
-      <p className="fine-print">{t(trouserFit.measured ? 'pieces.fitNoteMeasured' : 'pieces.fitNoteWaiting', { size: trouserFit.size, ease: TROUSER_HIP_EASE_CM })}</p>
+      <p className="fine-print">{t(trouserFit.measured ? 'pieces.fitNoteMeasured' : 'pieces.fitNoteWaiting', { size: trouserFit.size, ease: formatBodyLength(TROUSER_HIP_EASE_CM, measurementSystem), unit: measurementUnit(measurementSystem) })}</p>
     </Fold>}
     {!piece && <p className="info-note">{t('pieces.selectHint')}</p>}
     {piece && metrics && <Fragment key={piece.id}>

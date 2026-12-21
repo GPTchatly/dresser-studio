@@ -1,8 +1,9 @@
-# Female mannequin asset
+# Female and male mannequin assets
 
-This is a repackaged, artist-authored **MakeHuman hm08** mesh with the adult female
-target and original breast morphs. It replaces the former sphere/cylinder body.
-It is **not an AI-generated replacement mesh**.
+Both mannequins use MakeHuman hm08. The shared model bundle keeps its
+original filename, `makehuman-female.json`, for compatibility with the asset
+loader. Its `male` block stores the adult male rest mesh, joint landmarks and
+eye targets. Both models share triangle indices, UVs and the articulated rig.
 
 ## Source and permission
 
@@ -10,6 +11,8 @@ It is **not an AI-generated replacement mesh**.
 * Pinned source commit: `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`
 * Base mesh: https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj
 * Adult female target: https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/caucasian-female-young.target
+* Adult male target: https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/caucasian-male-young.target
+* Male target SHA-256: `70e228ba7164737dae664454394536fc5935fa48d333c1a97d77e2dc6eacc5f5`
 * Breast targets: https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/breast
 * Asset license: https://static.makehumancommunity.org/about/license.html
 * Explicit permission to build another character generator from these assets:
@@ -25,12 +28,15 @@ application code. It uses only the independently CC0-licensed graphical assets.
 * 13,524 vertices and 27,036 triangles, including blank eyeballs.
 * 22 original sparse morph targets, plus source skin weights for breasts, arms and thighs, and
   (trousers, 2026-12-11) for each whole leg and foot, used to open the legs at the hip for trousers.
-* Adult female target applied to the original base vertices.
+* Each target applied independently to the original base vertices. The retained
+  vertices are sorted by original vertex index for both models. Each target's
+  landmark and eye coordinates are the means of its joint helper vertices,
+  translated and scaled along with the mesh, rounded to seven decimal places.
 * Only the `body`, `helper-l-eye` and `helper-r-eye` surfaces are retained. The
   other helper cages, joint boxes, teeth/tongue placeholders and clothing cages are removed.
 * Original quad surfaces are triangulated without changing the model's silhouette.
 * Coordinates are converted to metres, Y-up, +Z toward the front, soles at Y=0;
-  the rest asset is normalized to 1.68 m. The application's default body is 1.70 m.
+  the rest meshes are normalized to 1.68 m. The initial heights are 1.70 m and 1.78 m.
 * Runtime controls apply authored shape targets, body measurements and smooth
   skin-weighted pose transforms to this connected mesh.
 
@@ -38,11 +44,11 @@ The original source files are available at the pinned MakeHuman commit linked ab
 This distribution contains the converted runtime assets and their full CC0 license.
 
 Runtime JSON SHA-256:
-`414beb80faed4c447ce8ab45ce13ff705d2131d19fdb26e874d69fe29e7b8b78`
+`1525145cf51be94273c5cc1ed7bf8085cceb91a3d638e798fe7f43bf2be88c2c`
 
 ## Appearance data (display only)
 
-The same script adds display-only blocks to the runtime JSON. Positions, triangles, morphs,
+The runtime JSON also includes display-only blocks. Positions, triangles, morphs,
 weights and landmarks are unchanged, and none of these blocks reaches the collider or NeDO:
 
 * `render`: the source texture coordinates. The vertices are split along the UV seams (14,677

@@ -2,6 +2,7 @@
 // scene exactly as the fitting room does (Viewport3D uses it too, so a drape made here matches there), and
 // `drapeSizes` drapes a dress on several sizes in turn, one NeDO session at a time, remembering each result.
 import type * as THREE from 'three';
+import { bodyGeometryKey } from '../types/mannequin';
 import type { BodySettings, SimulationSettings } from '../types/mannequin';
 import type { FabricPreset, PatternPiece, PoseType, SeamLink } from '../types/garment';
 import type { BodyCollider } from './bodyCollider';
@@ -115,7 +116,7 @@ export interface Figure {
   pieces: PatternPiece[]; cloth: PreparedCloth; drape: RememberedDrape | null;
 }
 interface FigureBody { geometry: THREE.BufferGeometry; collider: BodyCollider; context: BodyArrangementContext }
-const bodyKey = (job: FigureJob): string => JSON.stringify({ measurements: job.body.measurements, breasts: job.body.breasts, pose: job.pose, ...(job.openLegs ? { openLegs: true } : {}) });
+const bodyKey = (job: FigureJob): string => bodyGeometryKey(job.body, job.pose, job.openLegs);
 /** Builds each distinct body once; `release` disposes a body when no figure still to come needs it. */
 function bodies(figures: FigureJob[], assets: MannequinAssets) {
   const built = new Map<string, FigureBody>(), remaining = new Map<string, number>();

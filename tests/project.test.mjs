@@ -46,8 +46,8 @@ test('outline validation bounds resource use and rejects degenerate pieces', () 
 test('measurement clamps preserve consistent bounds and do not accept nonfinite values', () => {
   const body = createProject().body; body.measurements.heightCm = 100; body.measurements.bustCm = 74; body.measurements.underbustCm = 90; body.breasts.projection = 5;
   const sanitized = sanitizeBodySettings(body);
-  assert.equal(sanitized.measurements.heightCm, 145); assert.equal(sanitized.measurements.bustCm, 92); assert.equal(sanitized.breasts.projection, 1);
-  assert.ok(sanitized.measurements.inseamCm <= 145 * .53);
+  assert.equal(sanitized.measurements.heightCm, 120); assert.equal(sanitized.measurements.bustCm, 92); assert.equal(sanitized.breasts.projection, 1);
+  assert.ok(sanitized.measurements.inseamCm <= 120 * .53);
 });
 test('SVG export retains true physical scale and escapes imported names', () => {
   const project = createProject(); project.pieces[0].name = '<script>alert(1)</script>';

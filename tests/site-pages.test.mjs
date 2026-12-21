@@ -81,7 +81,7 @@ test('the root page keeps its English head and text byte for byte, and only gain
   const en = localizePage(BUILT, 'en', ORIGIN);
   assert.equal(en.replace(/\n {4}<meta name="keywords" [^\n]*/, '').replace(/ {4}<link rel="(?:canonical|alternate)" [^\n]*\n/g, ''), BUILT);
   assert.ok(en.includes('<title>Dresser · Tailoring Studio</title>'));
-  assert.ok(en.includes('<meta name="description" content="A tailoring workspace that runs in your browser, with an adjustable female mannequin, editable pattern imports and stable cloth draping." />'));
+  assert.ok(en.includes('<meta name="description" content="A tailoring workspace that runs in your browser, with adjustable female and male mannequins, editable pattern imports and stable cloth draping." />'));
   assert.ok(en.includes('>Loading Dresser… If this page stays like this, reload it in a few seconds.</p>'));
 });
 

@@ -1,0 +1,85 @@
+{
+  "v": 1,
+  "about": "Vercel Hobby allowances that this site is designed around, and the budgets the build check enforces. Each allowance names where it was read and when. Recheck at Stage 5 and at release.",
+  "allowances": {
+    "fastDataTransferGB": { "value": 100, "per": "month", "source": "https://vercel.com/docs/plans/hobby", "read": "2026-12-15" },
+    "cdnRequests": { "value": 1000000, "per": "month", "source": "https://vercel.com/docs/plans/hobby", "read": "2026-12-15" },
+    "fastOriginTransferGB": { "value": 10, "per": "month", "source": "https://vercel.com/docs/plans/hobby", "read": "2026-12-15" },
+    "functionInvocations": { "value": 1000000, "per": "month", "source": "https://vercel.com/docs/plans/hobby", "read": "2026-12-15" },
+    "activeCpuHours": { "value": 4, "per": "month", "source": "https://vercel.com/docs/plans/hobby", "read": "2026-12-15" },
+    "provisionedMemoryGBHours": { "value": 360, "per": "month", "source": "https://vercel.com/docs/plans/hobby", "read": "2026-12-15" },
+    "firewallCustomRules": { "value": 3, "note": "one of them may be a rate-limit rule", "source": "https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting", "read": "2026-12-15" },
+    "rateLimitWindowSeconds": { "min": 10, "max": 600, "keys": ["IP", "JA4 digest"], "windows": "fixed", "source": "https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting", "read": "2026-12-15" },
+    "reset": { "value": "not stated", "note": "Hobby page: after going over, 'in most cases' wait until 30 days have passed; a paused team does not resume on its own (U8)", "source": "https://vercel.com/docs/plans/hobby", "read": "2026-12-15" }
+  },
+  "rateLimit": { "requests": 100, "windowSeconds": 10, "key": "IP", "enforcedBy": "one Cloudflare rate limiting rule in front of the site (Free: one rule, counted by IP, 10-second period, 10-second block); Vercel behind a proxy sees only Cloudflare's addresses", "decision": "D6 (600 in 10 minutes), restated for Cloudflare when you chose Vercel behind Cloudflare (2026-12-15)", "source": "https://developers.cloudflare.com/waf/rate-limiting-rules/", "read": "2026-12-15" },
+  "budgets": {
+    "maxFileBytes": 600000,
+    "firstVisit": {
+      "maxRequests": 40,
+      "maxBytes": 4000000,
+      "startupFiles": ["favicon.svg", "assets/makehuman-female-*.part*.bin", "assets/makehuman-female-rig-*.json", "assets/makehuman-female-masks-*.png", "assets/sim-worker-*.js"]
+    },
+    "pdfImport": {
+      "maxExtraRequests": 8,
+      "maxExtraBytes": 2500000,
+      "chunk": "src/import/pdf.ts",
+      "files": ["assets/pdf.worker-*.part*.bin"]
+    },
+    "fittingRoom": {
+      "maxExtraRequests": 6,
+      "maxExtraBytes": 1500000,
+      "files": ["assets/sim-library-*.js", "assets/sim-shaders-*.js", "assets/nedo-*.nedw"],
+      "note": "The first drape loads the solver library, its shaders and its weights. The sim worker's entry (sim-worker-*) starts with the editor for the health check and counts in the first visit."
+    },
+    "examples": {
+      "maxExtraRequests": 3,
+      "maxExtraBytes": 30000,
+      "files": ["assets/sample-*.dresser-*.json"],
+      "note": "The bundled example projects, loaded when one is opened; in Saver they wait behind a button."
+    },
+    "closedPage": { "maxBytes": 20000, "note": "index.html and the start-up script (src/boot/): what a new visitor downloads while the site is closed to new visitors" },
+    "returnVisit": { "maxRequests": 3, "maxBytes": 30000, "note": "measured in the browser with the service worker (scripts/check-limits.mjs)" },
+    "compression": "Brotli quality 5 for compressible types (html, js, mjs, css, json, svg, wasm); stored size for everything else, which Vercel does not compress (U7)"
+  },
+  "openedFiles": {
+    "about": "Bounds on files a visitor opens (plan section 6). The code's constants must equal these; tests/opened-file-bounds.test.mjs checks it. Timings were measured on the reference PC (Node 24, 2026-12-15).",
+    "imageMaxBytes": 20971520,
+    "imageMaxSidePx": 8192,
+    "imageDecodeMaxSidePx": 2048,
+    "pdfMaxImagePixels": 16000000,
+    "svgMaxPathCoordinates": 1500000,
+    "svgMaxExpandedNodes": 50000,
+    "svgMaxReferenceDepth": 128,
+    "nestingMaxChecks": 100000000,
+    "holeMaxPointsPerPiece": 10000,
+    "holeChecksPerPiece": 32000000,
+    "holeChecksPerProject": 64000000,
+    "outlineChecksPerPiece": 8000000,
+    "outlineChecksPerProject": 32000000,
+    "sewingChecksPerProject": 20000000,
+    "formulaStepsPerFile": 8000000,
+    "formulaTrySteps": 160,
+    "pointNameMaxChars": 100,
+    "lineVariablesMax": 10000,
+    "notchMaxStrokes": 10000,
+    "notchMaxChecks": 20000000,
+    "pdfPagePathPoints": 2000000,
+    "decodedImagesKept": 6,
+    "measured": {
+      "svgMaxPathCoordinates": "what a 10 MB SVG can hold written out (about 1.4 million); 0.4 million coordinates through <use> read in 0.27 s",
+      "nestingMaxChecks": "one piece in 10 nested sizes of 800 points nests in 0.45 s; at the budget nesting stops after about 0.75 s (5 pieces x 10 sizes took 2.5 s unbounded, 10 x 12 sizes 7 s)",
+      "holeChecksPerPiece": "an 800-point outline with 10,000 hole points costs 26 million and opens in 0.22 s",
+      "holeChecksPerProject": "about 1.2 s to open at the budget",
+      "outlineChecksPerPiece": "Stage 6 review F2: the example and template pieces make at most 463 comparisons; a 2,000-point circle with an allowance 37,708 (0.03 s, was 0.25 s); the largest lace piece with allowances 294,020 (0.05 s, was 0.44 s); a 1,000-spike star of 2,000 points with a 1 mm allowance 6.0 million (0.24 s, opens as before); a piece over the budget is refused in about 0.33 s",
+      "outlineChecksPerProject": "64 pieces of 2,000 points with allowances open in 0.34 to 0.48 s (were 22 to 24 s); six 6-million pieces are refused at the budget in 1.46 s",
+      "sewingChecksPerProject": "Stage 6 review F1: a step is an edge of a seam's piece or a seam, per seam side checked; the largest file the other limits allow (400 seams on pieces of 12,000 edges) costs about 15 million. 400 seams on two 10,800-edge pieces open in 0.27 s; the review's files: 50 seams on a 2,000-point sawtooth 0.02 s (was 80 s), sewing topology of a piece with 10,000 hole points 0.01 s (was 17.5 s), two such pieces with a seam 0.1 s (was 36 s)",
+      "formulaStepsPerFile": "Stage 6 review F4: about 0.1 µs a step; 50,000 failing tries or 8 million formula characters at most. The review's measurement chain (500 formulas of 2,000 characters, 13 s) and a 29,000-formula chain are refused in 0.8 to 1.1 s; 5,000 objects listed in reverse order are refused in 0.8 s; 4,000 chained variables beside 4,000 others resolve in 0.14 s (were 16.5 s)",
+      "pointNameMaxChars": "the review's drafts of 500 and 1,000 points with 1,000-character names (9 s and 44 s) are refused in 0.04 s; 5,000 points with 100-character names and a Line_ variable read in 0.08 s",
+      "lineVariablesMax": "10,000 Line_ variables among 141 points, all measured, read in 0.25 s; 2,500 points sharing one name, each measured against 2,000 others, reach the formula budget in 0.64 s",
+      "notchMaxChecks": "Stage 6 review F3: the review's SVG (2,000 ticks, 250 outlines of 800 points) reads in 0.97 s with its outlines (was 34.8 s), its PDF page in 0.14 s (was 32.9 s); 400 ticks on 10 nested sizes of 800 points match in 0.02 s; 10,000 ticks on 250 overlapping outlines reach the budget in 0.69 s",
+      "pdfPagePathPoints": "a page of 600,000 short paths stops at the budget after 0.92 s",
+      "decodedImagesKept": "Stage 6 review F7: decoded print images, at most 2,048 px square (16 MB) each, the most recently used kept; images are decoded one at a time"
+    }
+  }
+}

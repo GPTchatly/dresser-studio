@@ -183,6 +183,8 @@ details.panel-section > .fold-body { padding: 2px 12px 12px; }
 .panel-scroll > .button.full { margin: 8px 0; }
 .panel-scroll > .fine-print { margin: 8px 2px !important; }
 
+.mannequin-switch { display: flex; margin: 0 0 10px; }
+.mannequin-switch button { flex: 1; padding: 8px; }
 .body-summary { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); margin: 0 0 6px; }
 .body-summary > span { padding: 9px 12px; font-size: 1.625rem; font-weight: 600; line-height: 1.15; }
 .body-summary > span + span { border-left: 1px solid var(--line); }
@@ -499,6 +501,9 @@ details.panel-section > .fold-body { padding: 2px 12px 12px; }
 .print-library-message { margin: 4px 0 0; color: var(--green); }
 
 /* Sizes */
+.measurement-system { margin: 6px 0; flex-direction: column; align-items: stretch; gap: 4px; }
+.measurement-system .view-switch { display: flex; min-width: 0; }
+.measurement-system .view-switch button { flex: 1 1 0; min-width: 0; padding: 6px; white-space: normal; overflow-wrap: anywhere; }
 .size-chooser { margin: 0 0 6px; }
 .size-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .size-chip { position: relative; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: var(--r); padding: 6px 0; transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease); }
@@ -556,10 +561,12 @@ details.panel-section > .fold-body { padding: 2px 12px 12px; }
 .stretch-ticks span:last-child { transform: translateX(-70%); }
 .stretch-legend small { display: block; font-size: var(--t-small); color: var(--muted); }
 .stretch-legend.comparing { left: auto; right: 12px; top: 56px; }
-.compare-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 5px 6px 5px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); box-shadow: var(--shadow); font-size: var(--t-small); }
-.compare-bar > strong { font-weight: 600; white-space: nowrap; }
-.compare-bar .size-chips { display: flex; flex-wrap: nowrap; margin: 0; gap: 3px; }
-.compare-bar .size-chip { min-width: 28px; padding: 5px 5px; }
+.fitting-view:has(.compare-size-select) .stretch-legend.comparing { left: 12px; right: auto; top: 96px; }
+.compare-bar { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 5px 6px 5px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); box-shadow: var(--shadow); font-size: var(--t-small); }
+.compare-bar .size-chips { display: flex; flex: 0 0 auto; gap: 3px; margin: 0; }
+.compare-bar .size-chip { min-width: 26px; padding: 5px 4px; }
+.compare-size-select { flex: 1 1 100px; min-width: 48px; max-width: 124px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); font-size: var(--t-small); padding: 5px 4px; }
+.compare-bar > .button { flex-shrink: 0; }
 .compare-bar .size-chip:disabled { opacity: .45; cursor: default; }
 .compare-readout { position: absolute; inset: auto 0 16px 0; height: 0; z-index: 6; }
 .compare-card { position: absolute; bottom: 0; transform: translateX(-50%); width: 158px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); box-shadow: var(--shadow); font-size: var(--t-small); }
@@ -676,7 +683,6 @@ details.panel-section > .fold-body { padding: 2px 12px 12px; }
   .view-split .pattern-pane { border-left: 0; border-top: 1px solid var(--line); }
   .workspace-footer > :not(.footer-wide):not(.footer-usage) { display: none; }
   .workspace-toast { bottom: 36px; right: 12px; max-width: calc(100vw - 24px); }
-  .compare-bar > strong { display: none; }
   .compare-card { width: 104px; padding: 6px; }
   .compare-card.pattern-card { width: 110px; }
   .stretch-legend { width: 164px; }

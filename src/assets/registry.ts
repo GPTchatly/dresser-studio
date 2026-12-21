@@ -26,7 +26,7 @@ export function appAssetUrls(): AppAssetUrls {
   return registered;
 }
 
-/** At most this many bytes in all, after unpacking: the largest packed file is the 2.3 MB mannequin. */
+/** At most this many bytes in all, after unpacking: the largest packed file is the shared mannequin bundle. */
 const UNPACKED_LIMIT = 16 * 1024 * 1024;
 
 /**

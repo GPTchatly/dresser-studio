@@ -45,3 +45,7 @@ tools/pattern-redraft/app-walk
 *.njsproj
 *.sln
 *.sw?
+
+# Desktop build workspace and release downloads
+/desktop/
+/installers/

@@ -17,7 +17,7 @@ Dresser Studio publishes the components below with the site. The site's own lice
 | Vite's module preload helper | 8.4.1 | MIT | the "Vite core license" part of `node_modules/vite/LICENSE.md` |
 | Rolldown's module helpers | 1.3.4 | MIT | `node_modules/rolldown/LICENSE` |
 | `nedo-web-sim`, the cloth simulator, vendored with Dresser's patches | 0.6.1 (tag `v0.6.1`, commit `574f9d9`) | Apache License 2.0, with its NOTICE | `vendor/nedo-web-sim/LICENSE`, `vendor/nedo-web-sim/NOTICE` |
-| MakeHuman mannequin (mesh, targets, skeleton, weights), converted and adapted | source commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` | CC0 1.0 Universal | `assets/models/LICENSE.CC0.txt`; provenance in `assets/models/SOURCE.md` |
+| MakeHuman female and male mannequins (meshes, targets, skeleton, weights), converted and adapted | source commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482` | CC0 1.0 Universal | `assets/models/LICENSE.CC0.txt`; provenance in `assets/models/SOURCE.md` |
 
 PDF.js's colour profiles (`iccs/`) are not published, so their notice is not either.
 

@@ -11,6 +11,7 @@ import type { PatternPiece, Point2D, SeamLink } from '../types/garment';
 import { getMannequinMetadata } from '../mannequin/geometry';
 import { bodyCrotchY, legWeightsOf } from '../physics/bodyProxy';
 import { SIZE_CHART } from '../data/sizeChart';
+import { fromCentimetres, measurementUnit, type MeasurementSystem } from '../data/measurementUnits';
 import type { SizeId } from '../data/sizeChart';
 import { getPatternOutlines } from './seamAllowance';
 import { chainGeometry } from './notches';
@@ -41,7 +42,6 @@ export interface TrouserFitRow { label: string; pattern: string; body: string; e
 
 const cm = (mm: number) => mm / 10;
 const f1 = (value: number) => value.toFixed(1);
-const signed = (value: number) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}`;
 
 /** The pattern's width across the grain at height w above its crotch line (mm). */
 function widthAt(piece: TrouserPieceChains, w: number): number {
@@ -157,17 +157,19 @@ export function measureTrouserBody(geometry: THREE.BufferGeometry): TrouserBodyM
 }
 
 /** The rows of the pattern-against-body table; the body column is empty until the body is known. */
-export function trouserFitRows(pattern: TrouserPatternMeasures, body?: TrouserBodyMeasures | null): TrouserFitRow[] {
+export function trouserFitRows(pattern: TrouserPatternMeasures, body?: TrouserBodyMeasures | null, system: MeasurementSystem = 'metric'): TrouserFitRow[] {
+  const format = (value: number) => fromCentimetres(value, system).toFixed(system === 'imperial' ? 2 : 1);
+  const signedValue = (value: number) => (value >= 0 ? '+' : '−') + format(Math.abs(value));
   const row = (label: string, value: number, against: number | undefined, title?: string, patternText?: string): TrouserFitRow =>
-    ({ label, pattern: patternText ?? f1(value), body: against === undefined ? '—' : f1(against), ease: against === undefined ? '' : signed(value - against), ...(title ? { title } : {}) });
+    ({ label, pattern: patternText ?? format(value), body: against === undefined ? '—' : format(against), ease: against === undefined ? '' : signedValue(value - against), ...(title ? { title } : {}) });
   const crotch = pattern.crotchFrontCm + pattern.crotchBackCm;
   return [
     row('Waist', pattern.waistCm, body?.waistCm, 'Waist edge, stitch line, darts closed, both legs; body at the natural waist.'),
-    row('Hips', pattern.hipsCm, body?.hipsCm, `Width ${PATTERN_HIP_DEPTH_MM / 10} cm below the side waist, both legs; body at the hips.`),
+    row('Hips', pattern.hipsCm, body?.hipsCm, `Width ${format(PATTERN_HIP_DEPTH_MM / 10)} ${measurementUnit(system)} below the side waist, both legs; body at the hips.`),
     row('Thigh', pattern.thighCm, body?.thighCm, 'Front and back at the crotch line; body round one thigh just under the crotch.'),
-    row('Knee', pattern.kneeCm, body?.kneeCm, 'Front and back at the knee line (halfway from the crotch line to the hem, 5 cm up); body round the knee.'),
+    row('Knee', pattern.kneeCm, body?.kneeCm, `Front and back at the knee line (halfway from the crotch line to the hem, ${format(5)} ${measurementUnit(system)} up); body round the knee.`),
     row('Hem', pattern.hemCm, body?.ankleCm, 'Hem of one leg; body round the ankle.'),
-    row('Rise', Math.max(pattern.riseFrontCm, pattern.riseBackCm), body?.waistToCrotchCm, 'Side seam from the waist to the crotch line, front / back; body from the natural waist to the crotch. Shorter: the waist edge sits below the natural waist.', `${f1(pattern.riseFrontCm)} / ${f1(pattern.riseBackCm)}`),
+    row('Rise', Math.max(pattern.riseFrontCm, pattern.riseBackCm), body?.waistToCrotchCm, 'Side seam from the waist to the crotch line, front / back; body from the natural waist to the crotch. Shorter: the waist edge sits below the natural waist.', `${format(pattern.riseFrontCm)} / ${format(pattern.riseBackCm)}`),
     row('Crotch seam', crotch, body?.crotchLengthCm, 'Centre front plus centre back; body along its middle from the natural waist at the front to the back (approximate).'),
     row('Inseam', pattern.inseamCm, body?.crotchHeightCm, 'Inseam; body crotch height above the floor. Longer: the hem reaches the floor.'),
     row('Outseam', pattern.outseamCm, undefined, 'Outseam, waist to hem.'),
@@ -177,7 +179,7 @@ export function trouserFitRows(pattern: TrouserPatternMeasures, body?: TrouserBo
 // ---------------------------------------------------------------------------------------------------------------------
 // After draping.
 // ---------------------------------------------------------------------------------------------------------------------
-export interface TrouserDrapeReading { id: string; label: string; text: string; title: string }
+export interface TrouserDrapeReading { id: string; label: string; text: string; title: string; imperial: { text: string; title: string } }
 export interface DrapeMeta { pieceId: string; startVertex: number; vertexCount: number; indices: ArrayLike<number>; materialPositions: ArrayLike<number> }
 
 /** Cloth vertices of a piece lying on a chain of its stitch line (within 1.5 mm in the pattern). */
@@ -226,14 +228,20 @@ export function measureTrouserDrape(pieces: PatternPiece[], seams: SeamLink[], m
   };
   const vertexPoint = (v: number): Vec2 => [positions[v * 3], positions[v * 3 + 2]];
   const readings: TrouserDrapeReading[] = [];
-  const ease = (id: string, label: string, cloth: number, against: number, title: string) => readings.push({ id, label, text: cloth > 0 ? `${signed(cloth - against)} cm` : '—', title: cloth > 0 ? `${title}: trousers ${f1(cloth)} cm − body ${f1(against)} cm` : `${title}: the trousers do not go round here` });
+  const addReading = (id: string, label: string, text: (format: (cm: number) => string, unit: string) => string, title: (format: (cm: number) => string, unit: string) => string) => {
+    const inches = (value: number) => fromCentimetres(value, 'imperial').toFixed(2);
+    readings.push({ id, label, text: text(f1, 'cm'), title: title(f1, 'cm'), imperial: { text: text(inches, 'in'), title: title(inches, 'in') } });
+  };
+  const ease = (id: string, label: string, cloth: number, against: number, title: string) => addReading(id, label,
+    (format, unit) => cloth > 0 ? (cloth >= against ? '+' : '−') + format(Math.abs(cloth - against)) + ' ' + unit : '—',
+    (format, unit) => cloth > 0 ? title + ': trousers ' + format(cloth) + ' ' + unit + ' − body ' + format(against) + ' ' + unit : title + ': the trousers do not go round here');
   // The waist edge: its girth against the body's at its mean height, and that height against the natural waist.
   const waist = order.flatMap((piece) => chainVertices(metaOf.get(piece.id)!, legs.chains.get(piece.id)!, 'waist'));
   if (waist.length >= 3) {
     const y = waist.reduce((sum, v) => sum + positions[v * 3 + 1], 0) / waist.length;
     ease('waist-edge', 'Waist edge', convexGirth(waist.map(vertexPoint)) * 100, torsoGirth(y), 'Round the waist edge against the body at its height');
     const below = (metadata.rings.get('waistCm')!.y - y) * 100;
-    readings.push({ id: 'waist-position', label: 'Waist sits', text: Math.abs(below) < 0.5 ? 'at waist' : `${f1(Math.abs(below))} cm ${below > 0 ? 'below' : 'above'}`, title: 'The waist edge’s mean height against the natural waist (the waist ring).' });
+    addReading('waist-position', 'Waist sits', (format, unit) => Math.abs(below) < 0.5 ? 'at waist' : format(Math.abs(below)) + ' ' + unit + (below > 0 ? ' below' : ' above'), () => 'The waist edge’s mean height against the natural waist (the waist ring).');
   }
   const hips = metadata.rings.get('hipsCm')!;
   ease('hips', 'Hips', convexGirth(clothSlice(order.map((piece) => piece.id), hips.y)) * 100, body.hipsCm, 'At the hips');
@@ -248,7 +256,7 @@ export function measureTrouserDrape(pieces: PatternPiece[], seams: SeamLink[], m
   // The crotch junction: where the four crotch tips meet.
   const junction = order.map((piece) => nearestVertex(metaOf.get(piece.id)!, legs.chains.get(piece.id)!.tip));
   const junctionY = junction.reduce((sum, v) => sum + positions[v * 3 + 1], 0) / junction.length;
-  readings.push({ id: 'crotch-drop', label: 'Crotch drop', text: `${f1((crotchY - junctionY) * 100)} cm`, title: 'From the body’s crotch down to where the four crotch tips meet. A few centimetres is usual; much more: the trousers hang low (too big, or a short rise).' });
+  addReading('crotch-drop', 'Crotch drop', (format, unit) => format((crotchY - junctionY) * 100) + ' ' + unit, () => 'From the body’s crotch down to where the four crotch tips meet. A few centimetres is usual; much more: the trousers hang low (too big, or a short rise).');
   // The hem: its girth, and whether it reaches the floor.
   const hem = order.flatMap((piece) => chainVertices(metaOf.get(piece.id)!, legs.chains.get(piece.id)!, 'hem'));
   if (hem.length) {
@@ -257,7 +265,7 @@ export function measureTrouserDrape(pieces: PatternPiece[], seams: SeamLink[], m
     const lowest = Math.min(...hem.map((v) => positions[v * 3 + 1])) * 1000;
     const touching = hem.filter((v) => positions[v * 3 + 1] * 1000 <= FLOOR_TOUCH_MM);
     const where = !touching.length ? '' : touching.length > hem.length * 0.6 ? 'all round' : touching.every((v) => positions[v * 3 + 2] < 0) ? 'at the back' : touching.every((v) => positions[v * 3 + 2] >= 0) ? 'at the front' : 'in places';
-    readings.push({ id: 'hem', label: 'Hem', text: touching.length ? 'on the floor' : `${f1(lowest / 10)} cm up`, title: `Hem girth ${f1(hemGirth)} cm (ankle ${f1(body.ankleCm)} cm). ${touching.length ? `${touching.length} of ${hem.length} hem points rest on the floor (${where}).` : `Its lowest point is ${f1(lowest / 10)} cm above the floor.`}` });
+    addReading('hem', 'Hem', (format, unit) => touching.length ? 'on the floor' : format(lowest / 10) + ' ' + unit + ' up', (format, unit) => 'Hem girth ' + format(hemGirth) + ' ' + unit + ' (ankle ' + format(body.ankleCm) + ' ' + unit + '). ' + (touching.length ? touching.length + ' of ' + hem.length + ' hem points rest on the floor (' + where + ').' : 'Its lowest point is ' + format(lowest / 10) + ' ' + unit + ' above the floor.'));
   }
   return readings;
 }

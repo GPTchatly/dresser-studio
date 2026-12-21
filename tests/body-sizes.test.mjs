@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { mannequin, assets, compileSource } from './mannequin-harness.mjs';
 register('./offline-loader.mjs', import.meta.url);
-const { SIZE_CHART, SIZE_IDS, isSizeId, sizeEquivalents, sizeLabel } = await import('../.test-build/src/data/sizeChart.js');
+const { SIZE_CHART, SIZE_IDS, isSizeId, isExtendedSize, sizeEquivalents, sizeLabel } = await import('../.test-build/src/data/sizeChart.js');
 const sizes = await import('../.test-build/src/project/bodySizes.js');
 const { createProject, parseProject } = await import('../.test-build/src/project/project.js');
-const { sanitizeBodySettings, DEFAULT_BODY_SETTINGS } = await import('../.test-build/src/types/mannequin.js');
+const { sanitizeBodySettings, DEFAULT_BODY_SETTINGS, BODY_CONTROL_RANGES, DEFAULT_MALE_BODY_SETTINGS } = await import('../.test-build/src/types/mannequin.js');
 
 // The DOB 1994 sheet (Europa-Lehrmittel), height group 168 cm: size, bust, underbust, waist, hips, upper arm,
 // thigh, crotch height (Schritthöhe), half neck width (Halslochbreite ½), shoulder length (Schulterbreite).
@@ -21,12 +21,9 @@ const SHEET = [
   [56, 134, 122, 120.5, 134, 41.8, 73.8, 75.3, 7.9, 14.0], [58, 140, 128, 127, 139, 43.6, 76.0, 74.7, 8.1, 14.2],
 ];
 
-// Sizes 32, 56 and 58 are on the sheet but beyond what the mannequin can make (see src/data/sizeChart.ts).
-const OFF_CHART = [32, 56, 58];
 test('every chart size carries the sheet values, with the shoulder width derived from the shoulder slope', () => {
-  assert.deepEqual(SIZE_CHART.map((size) => size.id), SHEET.filter(([id]) => !OFF_CHART.includes(id)).map(([id]) => String(id)));
+  assert.deepEqual(SIZE_CHART.filter(({id}) => !isExtendedSize(id)).map((size) => size.id), SHEET.map(([id]) => String(id)));
   for (const [id, bust, underbust, waist, hips, arm, thigh, crotch, neck, shoulder] of SHEET) {
-    if (OFF_CHART.includes(id)) continue;
     const { measurements } = SIZE_CHART.find((size) => size.id === String(id));
     assert.deepEqual({ ...measurements, shoulderWidthCm: undefined }, { heightCm: 168, bustCm: bust, underbustCm: underbust, waistCm: waist, hipsCm: hips, upperArmCm: arm, thighCm: thigh, inseamCm: crotch, shoulderWidthCm: undefined }, `size ${id}`);
     const derived = 2 * (neck + shoulder * Math.cos(20 * Math.PI / 180));
@@ -35,17 +32,15 @@ test('every chart size carries the sheet values, with the shoulder width derived
   assert.equal(sizeLabel('38'), '38 · M/L'); assert.equal(sizeLabel('54'), '54 · XXXL');
   // The sheet's equivalents: 36 = FR 38 = IT 44 = UK 10.
   assert.equal(sizeEquivalents('36'), 'FR 38 · IT 44 · UK 10'); assert.equal(sizeEquivalents('46'), 'IT 54 · UK 20'); assert.equal(sizeEquivalents('54'), 'UK 28');
-  assert.ok(isSizeId('40') && !isSizeId('32') && !isSizeId('58') && !isSizeId(40) && !isSizeId('custom'));
+  assert.ok(isSizeId('40') && isSizeId('32') && isSizeId('58') && isSizeId('28') && isSizeId('68') && !isSizeId('70') && !isSizeId(40) && !isSizeId('custom'));
 });
 
-test('every chart size is inside the mannequin ranges, so it is used exactly as charted; the sizes left out are not', () => {
+test('every chart size is inside the mannequin ranges, so it is used exactly as charted', () => {
   for (const { id, measurements } of SIZE_CHART) {
     const body = sanitizeBodySettings({ ...DEFAULT_BODY_SETTINGS, measurements, size: id });
     assert.deepEqual(body.measurements, measurements, `size ${id}`);
     assert.equal(body.size, id);
   }
-  // 56 and 58: the underbust is above the mannequin's range, so it would be clamped.
-  for (const [id, bust, underbust] of SHEET.filter(([id]) => id >= 56)) assert.notEqual(sanitizeBodySettings({ measurements: { bustCm: bust, underbustCm: underbust } }).measurements.underbustCm, underbust, `size ${id}`);
 });
 
 test('each size\'s mannequin measures its chart girths within 1 cm, is 168 cm tall, and has its shoulder width', () => {
@@ -82,9 +77,9 @@ test('a project keeps its size and your own body; older projects and unknown siz
   const opened = parseProject(JSON.stringify(older));
   assert.deepEqual(opened, older); assert.equal(opened.body.size, undefined);
   // An unknown size keeps the measurements and opens as Custom; a bad customBody is brought into range.
-  const odd = parseProject(JSON.stringify({ ...project, body: { ...project.body, size: '60' }, customBody: { measurements: { bustCm: 500 }, breasts: { lift: 7 } } }));
+  const odd = parseProject(JSON.stringify({ ...project, body: { ...project.body, size: '999' }, customBody: { measurements: { bustCm: 500 }, breasts: { lift: 7 } } }));
   assert.equal(odd.body.size, undefined); assert.deepEqual(odd.body.measurements, project.body.measurements);
-  assert.equal(odd.customBody.measurements.bustCm, 140); assert.equal(odd.customBody.breasts.lift, 1);
+  assert.equal(odd.customBody.measurements.bustCm, BODY_CONTROL_RANGES.bustCm.max); assert.equal(odd.customBody.breasts.lift, 1);
 });
 
 test('adjusting a size is remembered in the browser, and going back to its chart values forgets it', () => {
@@ -115,7 +110,7 @@ test('switching size keeps colour and display, and steps run through the chart f
   const custom = sizes.bodyWithShape(sized, undefined, sizes.shapeOf(body));
   assert.equal('size' in custom, false); assert.deepEqual(custom.measurements, body.measurements);
   assert.equal(sizes.stepSize('38', 1, body.measurements), '40'); assert.equal(sizes.stepSize('38', -1, body.measurements), '36');
-  assert.equal(sizes.stepSize('54', 1, body.measurements), undefined); assert.equal(sizes.stepSize('34', -1, body.measurements), undefined);
+  assert.equal(sizes.stepSize('68', 1, body.measurements), undefined); assert.equal(sizes.stepSize('28', -1, body.measurements), undefined);
   // From Custom, ◀ ▶ go to the nearest chart size by bust, waist and hips.
   assert.equal(sizes.stepSize(undefined, 1, SIZE_CHART[5].measurements), SIZE_IDS[5]);
   assert.equal(sizes.nearestSize({ ...body.measurements, bustCm: 96, waistCm: 69, hipsCm: 89 }), '36');
@@ -172,4 +167,23 @@ test('each adjusted size says what changed, and sizes are reset one at a time or
   assert.deepEqual(Object.keys(sizes.forgetSizes(memory, ['38'])), ['44'], 'one size reset, the other kept');
   assert.deepEqual(sizes.forgetSizes(memory, Object.keys(memory)), {}, 'all reset');
   assert.deepEqual(Object.keys(memory).sort(), ['38', '44'], 'the memory it was given is unchanged');
+});
+
+test('expanded custom ranges produce thin and large bodies for both models', () => {
+  const cases = [
+    { ...DEFAULT_BODY_SETTINGS, measurements: { heightCm: 164, bustCm: 59, underbustCm: 53, waistCm: 43, hipsCm: 65, shoulderWidthCm: 29, inseamCm: 79, upperArmCm: 15, thighCm: 32 } },
+    { ...DEFAULT_BODY_SETTINGS, measurements: { heightCm: 170, bustCm: 202, underbustCm: 182, waistCm: 198, hipsCm: 215, shoulderWidthCm: 50, inseamCm: 72, upperArmCm: 65, thighCm: 110 } },
+    { ...DEFAULT_MALE_BODY_SETTINGS, measurements: { heightCm: 185, bustCm: 65, underbustCm: 58, waistCm: 47, hipsCm: 66, shoulderWidthCm: 35, inseamCm: 95, upperArmCm: 18, thighCm: 33 } },
+    { ...DEFAULT_MALE_BODY_SETTINGS, measurements: { heightCm: 187, bustCm: 204, underbustCm: 193, waistCm: 205, hipsCm: 216, shoulderWidthCm: 57, inseamCm: 80, upperArmCm: 70, thighCm: 115 } },
+  ];
+  for (const body of cases) {
+    assert.deepEqual(sanitizeBodySettings(body).measurements, body.measurements);
+    const geometry = mannequin.createMannequinGeometry(assets, body, 'A-pose');
+    const actual = mannequin.measureMannequin(geometry);
+    for (const name of ['bustCm', 'underbustCm', 'waistCm', 'hipsCm']) {
+      assert.ok(Math.abs(actual[name] - body.measurements[name]) < 4, name + ' measured ' + actual[name] + ' requested ' + body.measurements[name]);
+    }
+    assert.ok(geometry.attributes.position.array.every(Number.isFinite));
+    geometry.dispose();
+  }
 });

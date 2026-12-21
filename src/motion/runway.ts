@@ -2,18 +2,7 @@
 // The reference repeats after about 36 frames at 30 fps. Use both halves
 // of the cycle so that weight changes and arm reversals can lead or trail
 // the footfalls independently. All angular channels below are in radians.
-const keysPerStep = 6;
-
-/** Uniform cubic B-spline. Adjacent spans share velocity and acceleration,
- * including across the seam of a repeating clip. */
-function track(keys: readonly number[], loop = true) {
-  const key = (i: number) => keys[loop ? ((i % keys.length) + keys.length) % keys.length : i] ?? 0;
-  return (phase: number) => {
-    const frame = phase * keysPerStep, i = Math.floor(frame), u = frame - i, v = 1 - u;
-    return (v ** 3 * key(i - 1) + (4 - 6 * u * u + 3 * u ** 3) * key(i)
-      + (4 - 6 * v * v + 3 * v ** 3) * key(i + 1) + u ** 3 * key(i + 2)) / 6;
-  };
-}
+import { track } from './gaitTrack';
 
 // Pelvis travel in metres, relative to the smooth path of the camera.
 const lateral = track([0.004, -0.013, -0.028, -0.032, -0.024, -0.011, 0.002, 0.015, 0.027, 0.031, 0.026, 0.018]);

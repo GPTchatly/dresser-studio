@@ -5,6 +5,7 @@ import type { ChangeEvent, PointerEvent } from 'react';
 import { X, Upload, FileText, AlertTriangle, Check, Plus, Ruler, Undo2, PenTool, ZoomIn, ZoomOut, LoaderCircle } from 'lucide-react';
 import type { BodyMeasurements, Point2D } from '../types/garment';
 import { BODY_CONTROL_RANGES } from '../types/mannequin';
+import { formatBodyLength, measurementUnit, type MeasurementSystem } from '../data/measurementUnits';
 import { bounds, cleanOutline, contourToPiece, isSimplePolygon, nestContours, NESTING_SKIPPED_NOTE, signedArea } from '../import/geometry';
 import type { ContourNestingMap } from '../import/geometry';
 import { parseMeasurements, parseNativePattern } from '../import/native';
@@ -18,6 +19,7 @@ import type { Text } from '../i18n/index';
 
 export interface PatternImportModalProps {
   isOpen: boolean;
+  measurementSystem?: MeasurementSystem;
   onClose: () => void;
   onImport: (result: PatternImportResult, mode: ImportMode) => void;
   onMeasurements?: (values: Partial<BodyMeasurements>) => void;
@@ -50,7 +52,7 @@ const nestingOf=(preview:ImportPreview|null):ContourNestingMap=>{
   return nesting;
 };
 
-export function PatternImportModal({isOpen,onClose,onImport,onMeasurements,initialMode='append'}:PatternImportModalProps) {
+export function PatternImportModal({isOpen,onClose,onImport,onMeasurements,measurementSystem='metric',initialMode='append'}:PatternImportModalProps) {
   const [preview,setPreview]=useState<ImportPreview|null>(null);
   const [measurementPreview,setMeasurementPreview]=useState<ImportPreview|null>(null);
   const [selected,setSelected]=useState<Set<string>>(new Set());
@@ -293,9 +295,9 @@ export function PatternImportModal({isOpen,onClose,onImport,onMeasurements,initi
             <button type="button" disabled={calibration.length<2||knownLength<=0} onClick={applyCalibration} className="rounded bg-indigo-600 px-2 py-1 text-white disabled:opacity-40">{t('importer.applyScale')}</button>
           </div>}
           <div className="pi-canvas-scroll relative min-h-0 flex-1 overflow-auto p-4">
-            {preview.format==='measurements'?<div className="mx-auto max-w-xl rounded-xl bg-white p-5 shadow-sm"><h3 className="mb-3 text-sm font-semibold text-slate-800">{t('importer.measurementValues')}</h3>
-              <table className="w-full text-left text-xs"><thead><tr className="border-b text-slate-500"><th className="py-2">{t('importer.sourceIdentifier')}</th><th>cm</th><th>{t('importer.bodyControl')}</th></tr></thead><tbody>
-                {preview.measurementRows?.map(row=><tr key={row.name} className="border-b border-slate-100"><td className="py-2">{row.name}</td><td>{row.value.toFixed(2)}</td><td className="text-emerald-700">{row.mappedTo?t(BODY_CONTROL_RANGES[row.mappedTo].labelKey):t('importer.draftVariableOnly')}</td></tr>)}
+            {preview.format==='measurements'?<div className="mx-auto max-w-xl rounded-xl bg-white p-5 shadow-sm"><h3 className="mb-3 text-sm font-semibold text-slate-800">{t('importer.measurementValues', { unit: measurementUnit(measurementSystem) })}</h3>
+              <table className="w-full text-left text-xs"><thead><tr className="border-b text-slate-500"><th className="py-2">{t('importer.sourceIdentifier')}</th><th>{measurementUnit(measurementSystem)}</th><th>{t('importer.bodyControl')}</th></tr></thead><tbody>
+                {preview.measurementRows?.map(row=><tr key={row.name} className="border-b border-slate-100"><td className="py-2">{row.name}</td><td>{formatBodyLength(row.value, measurementSystem, 2)}</td><td className="text-emerald-700">{row.mappedTo?t(BODY_CONTROL_RANGES[row.mappedTo].labelKey):t('importer.draftVariableOnly')}</td></tr>)}
               </tbody></table></div>:<svg ref={svgRef} aria-label={t('importer.previewLabel')} role="img" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} onPointerDown={previewClicked}
                 style={{width:`${zoom*100}%`,minHeight:240,aspectRatio:`${vb.w} / ${vb.h}`,cursor:interaction==='select'?'default':'crosshair',touchAction:'pan-x pan-y'}} className="block bg-white shadow-sm">
                 {preview.imageUrl&&<image href={preview.imageUrl} x="0" y="0" width={preview.widthMm} height={preview.heightMm} opacity={referenceOpacity} pointerEvents="none"/>}
@@ -337,7 +339,7 @@ export function PatternImportModal({isOpen,onClose,onImport,onMeasurements,initi
             </div>
           </>}
           {hasMeasurements&&<div className="mx-3 mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3"><h3 className="text-xs font-semibold text-emerald-900">{t('importer.measurementsReady')}</h3>
-            <p className="mt-1 text-[11px] leading-5 text-emerald-800">{Object.entries(measurementValues).map(([key,value])=>t('importer.measurementValue',{label:t(BODY_CONTROL_RANGES[key as keyof BodyMeasurements].labelKey),value:String(value?.toFixed(1))})).join(' · ')}</p>
+            <p className="mt-1 text-[11px] leading-5 text-emerald-800">{Object.entries(measurementValues).map(([key,value])=>t('importer.measurementValue',{label:t(BODY_CONTROL_RANGES[key as keyof BodyMeasurements].labelKey),value:formatBodyLength(value!, measurementSystem),unit:measurementUnit(measurementSystem)})).join(' · ')}</p>
             <button type="button" onClick={applyMeasurements} className="mt-2 flex items-center gap-1 rounded bg-emerald-700 px-3 py-1.5 text-[11px] font-medium text-white"><Check size={12}/> {t('importer.applyMeasurements')}</button>
           </div>}
           {(preview.warnings.length>0||nesting.skipped||recalculated.has(preview))&&<div className="border-t border-slate-200 px-4 py-3"><h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-800"><AlertTriangle size={14}/> {t('importer.notes')}</h3>

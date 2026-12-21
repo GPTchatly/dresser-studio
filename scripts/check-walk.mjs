@@ -19,8 +19,8 @@
 // Cloth inside the body is measured as the CUDA walk tests measured it (motion-spike/scripts/motion_spike.py): each cloth
 // vertex's signed gap to the closest point of the skinned body, along the contact normal, at every recorded frame.
 // Usage: npm run build && npm run build:tests && node scripts/check-walk.mjs [--quality balanced|precise]
-//   [--no-dress] [--no-fidelity] [--trousers path] [--cuda http://127.0.0.1:4176]
-// Writes .build-report/walk-check/ (report.json and renders). Exits 1 when a check fails.
+//   [--no-dress] [--no-fidelity] [--trousers path] [--male] [--cuda http://127.0.0.1:4176]
+// Writes report.json and renders under .build-report/walk-check/ or .build-report/male-walk-check/. Exits 1 when a check fails.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -30,7 +30,8 @@ import { chromium } from 'playwright-core';
 import { createServer } from './serve-dist.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const out = path.join(root, '.build-report/walk-check'), bundle = path.join(out, 'bundle');
+const male = process.argv.includes('--male');
+const out = path.join(root, male ? '.build-report/male-walk-check' : '.build-report/walk-check'), bundle = path.join(out, 'bundle');
 fs.mkdirSync(out, { recursive: true });
 const args = process.argv.slice(2);
 const option = (name) => { const at = args.indexOf(name); return at >= 0 ? args[at + 1] : undefined; };
@@ -531,7 +532,7 @@ const browserWalks = { shipped: null, reference: null };
 try {
   // ---- A and B: the Sample dress. ----
   if (doDress) {
-    const { prepared, geometry } = await makeNedoFixture('sewn', quality);
+    const { prepared, geometry } = await makeNedoFixture('sewn', quality, male ? mannequin.DEFAULT_MALE_BODY_SETTINGS : undefined);
     const scene = prepared.scene, walk = walkOf(geometry, false), walking = motionBodyOf(scene, walk.request, geometry);
     geometry.dispose();
     const vertexCount = scene.positions.length / 3, J = walking.leadInEnd, steps = walk.request.steps;
@@ -678,7 +679,8 @@ try {
     const { prepareCloth } = await built('physics/drapeRunner'), proxy = await built('physics/bodyProxy');
     const project = JSON.parse(fs.readFileSync(trousersFile, 'utf8'));
     if (!project.pieces.some((piece) => legs.looksLikeLegPiece(piece))) throw new Error(`${trousersFile} has no trouser leg pieces.`);
-    const body = sizes.bodyWithShape(mannequin.DEFAULT_BODY_SETTINGS, '40', sizes.chartShape('40'));
+    const fit = male ? 'male' : '40';
+    const body = male ? mannequin.DEFAULT_MALE_BODY_SETTINGS : sizes.bodyWithShape(mannequin.DEFAULT_BODY_SETTINGS, '40', sizes.chartShape('40'));
     const geometry = mannequin.createMannequinGeometry(assets, body, project.pose ?? 'A-pose', { openLegs: true });
     // Align at Legs, as TROUSERS.md's CUDA results were made (and as the trousers test places them).
     const pieces = arrangement.arrangePiecesOnBody(project.pieces, arrangement.createBodyArrangementContext(geometry), { targetIds: project.pieces.map((piece) => piece.id), anchor: 'legs', seams: project.seamLinks }).pieces;
@@ -688,7 +690,7 @@ try {
     const walk = walkOf(geometry, true, proxy.legReliefVertices(geometry)), walking = motionBodyOf(scene, walk.request, geometry), steps = walk.request.steps;
     geometry.dispose();
     const vertexCount = scene.positions.length / 3, trouserWalks = { shipped: null, reference: null };
-    console.log(`trousers: ${vertexCount} vertices, ${quality}, size 40; walk ${steps} steps with thigh relief (${walk.request.legRelief.left.length} + ${walk.request.legRelief.right.length} vertices)`);
+    console.log(`trousers: ${vertexCount} vertices, ${quality}, ${male ? "male" : "size 40"}; walk ${steps} steps with thigh relief (${walk.request.legRelief.left.length} + ${walk.request.legRelief.right.length} vertices)`);
     // The room the engine keeps, measured with its own code on the walk's collision bodies after the ease-in.
     const relief = walking.body.relief, collision = new Float32Array(walking.body.bind.length + 12);
     // Every 5th step: the steps the relief is worked out at (multiples of 10) and the blended ones between.
@@ -702,7 +704,7 @@ try {
       smallestRaw = Math.min(smallestRaw, smallestThighGap(relief, walking.body.skinnedAt(step, plain)));
     }
     report.trousers = { vertexCount, steps, thighRoomMm: smallest * 1000, thighRoomAtStep: smallestAt, thighDistanceMm: nearest * 1000, thighDistanceAtStep: nearestAt, withoutReliefMm: smallestRaw * 1000, roomNeededMm: relief.room * 1000 };
-    check('C: the size 40 trouser walk keeps room between the thighs (the engine\'s gap, and the closest points measured apart from it)', smallest >= relief.room && nearest >= relief.room,
+    check('C: the trouser walk keeps room between the thighs (the engine\'s gap, and the closest points measured apart from it)', smallest >= relief.room && nearest >= relief.room,
       `after the ease-in, every 5th step: the engine's gap ${(smallest * 1000).toFixed(1)} mm at step ${smallestAt}, closest points ${(nearest * 1000).toFixed(1)} mm at step ${nearestAt} (needs ${(relief.room * 1000).toFixed(1)} mm); without the relief ${(smallestRaw * 1000).toFixed(1)} mm`);
 
     const origin = await listen(createServer({ log: () => {} }));
@@ -717,7 +719,7 @@ try {
     else {
       const [w] = c.walks, recording = recordingOf(w, vertexCount), shown = frameStats(recording, walking.visible, walking.faces, stitchesOf(scene), walk.clipStartStep);
       trouserWalks.shipped = recording;
-      keep(`trousers-40-${quality}`, w, recording);
+      keep(`trousers-${fit}-${quality}`, w, recording);
       report.trousers.drape = { ...c.drape, positions: undefined };
       const collisionCopy = frameStats(recording, walking.body, walking.faces, stitchesOf(scene), walk.clipStartStep, true);
       report.trousers.walk = { ...w, frames: undefined, frameSteps: undefined, trace: undefined, shown, collisionCopy };
@@ -730,7 +732,7 @@ try {
       check('C: no recorded frame has cloth more than 2 mm inside the body NeDO collides with (thighs relieved; the CUDA tests\' measure)', collisionCopy.played.framesInside2mm === 0 && collisionCopy.hidden.framesInside2mm === 0,
         `played: ${collisionCopy.played.framesInside2mm} frames, deepest ${collisionCopy.played.depthMaxMm.toFixed(2)} mm; hidden lead-in: ${collisionCopy.hidden.framesInside2mm} frames, deepest ${collisionCopy.hidden.depthMaxMm.toFixed(2)} mm`);
       const t = walk.clip, playback = (s) => Math.min(steps, Math.round(s * 300));
-      await render(page, `walk-trousers-40-${quality}.png`, [t.start + 1.0, t.start + 2.6, t.duration].map((time) => ({ label: `trousers 40, ${time.toFixed(1)} s`, recording, step: playback(time) - (playback(time) % 10), color: TROUSER_SKIN })), scene, walking);
+      await render(page, `walk-trousers-${fit}-${quality}.png`, [t.start + 1.0, t.start + 2.6, t.duration].map((time) => ({ label: `trousers ${fit}, ${time.toFixed(1)} s`, recording, step: playback(time) - (playback(time) % 10), color: TROUSER_SKIN })), scene, walking);
     }
     await context.close();
 
@@ -746,7 +748,7 @@ try {
         const recordings = f.walks.map((w) => recordingOf(w, vertexCount));
         trouserWalks.reference = recordings[0];
         const rows = f.walks.map((w, k) => {
-          keep(`trousers-40-${quality}-${w.name.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '')}`, w, recordings[k]);
+          keep(`trousers-${fit}-${quality}-${w.name.replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '')}`, w, recordings[k]);
           const shown = frameStats(recordings[k], walking.visible, walking.faces, stitchesOf(scene), walk.clipStartStep);
           const copy = frameStats(recordings[k], walking.body, walking.faces, stitchesOf(scene), walk.clipStartStep, true);
           return { name: w.name, seconds: w.recordMs / 1000, whole: !w.cancelled && w.finite && w.restored && w.gpuRestored === true && w.frameSteps.at(-1) === steps, seamMaxMm: shown.played.seamMaxMm, seamMaxStep: shown.played.seamMaxStep,
@@ -774,7 +776,7 @@ try {
       const d = await walkCuda(scene, walk.request, vertexCount, 23);
       if (d.error) check('C: the local CUDA engine records the same trouser walk', false, d.error);
       else {
-        keep(`trousers-40-${quality}-cuda`, { trace: [] }, d.recording);
+        keep(`trousers-${fit}-${quality}-cuda`, { trace: [] }, d.recording);
         const stitches = stitchesOf(scene), shown = frameStats(d.recording, walking.visible, walking.faces, stitches, walk.clipStartStep);
         const copy = frameStats(d.recording, walking.body, walking.faces, stitches, walk.clipStartStep, true), measures = garmentMeasures(d.recording, scene.triangles, walk.clipStartStep);
         const against = (recording) => (recording ? summary(apart(recording, d.recording, walk.clipStartStep)) : null);
@@ -792,7 +794,7 @@ try {
           if (s) console.log(`     the trouser walk as played, browser ${name} against CUDA: ${s.meanMm.toFixed(2)} mm mean, ${s.maxMm.toFixed(0)} mm at most (last frame ${s.atLast.meanMm.toFixed(2)} mm mean)`);
         }
         const page = await browser.newPage(), t = walk.clip, playback = (s) => Math.min(steps, Math.round(s * 300)), times = [t.start + 1.0, t.start + 2.6, t.duration];
-        await render(page, `walk-trousers-40-${quality}-cuda.png`, [...times.map((time) => ({ label: `browser (shipped), ${time.toFixed(1)} s`, recording: trouserWalks.shipped, step: playback(time) - (playback(time) % 10), color: TROUSER_SKIN })),
+        await render(page, `walk-trousers-${fit}-${quality}-cuda.png`, [...times.map((time) => ({ label: `browser (shipped), ${time.toFixed(1)} s`, recording: trouserWalks.shipped, step: playback(time) - (playback(time) % 10), color: TROUSER_SKIN })),
           ...times.map((time) => ({ label: `CUDA, ${time.toFixed(1)} s`, recording: d.recording, step: playback(time) - (playback(time) % 10), color: TROUSER_SKIN }))].filter((row) => row.recording), scene, walking);
         await page.close();
       }
@@ -805,5 +807,5 @@ try {
   for (const server of servers) server.close();
 }
 fs.writeFileSync(path.join(out, 'report.json'), `${JSON.stringify(report, null, 1)}\n`);
-console.log(`check-walk: ${report.checks.length - failed}/${report.checks.length} checks passed; report and renders in .build-report/walk-check/.`);
+console.log(`check-walk: ${report.checks.length - failed}/${report.checks.length} checks passed; report and renders in ${path.relative(root, out)}.`);
 process.exitCode = failed ? 1 : 0;

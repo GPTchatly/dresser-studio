@@ -1,8 +1,8 @@
 // NEW: versioned, validated local project documents. Imported data never executes code.
 import type { FabricPreset, LegFrame, LimbFrame, PatternNotch, PatternPiece, PoseType, SeamLink } from '../types/garment';
 import { MAX_NOTCHES_PER_PIECE, normalizeNotches } from './notches';
-import { BODY_CONTROL_RANGES, DEFAULT_BODY_SETTINGS, DEFAULT_SIMULATION_SETTINGS, sanitizeBodySettings } from '../types/mannequin';
-import type { BodyMeasurements, BodySettings, SimulationSettings } from '../types/mannequin';
+import { DEFAULT_BODY_SETTINGS, DEFAULT_SIMULATION_SETTINGS, sanitizeBodySettings } from '../types/mannequin';
+import type { BodySettings, SimulationSettings } from '../types/mannequin';
 import { MOTION_IDS } from '../motion/motionIds';
 import { DEFAULT_APPEARANCE, sanitizeAppearance } from '../appearance/appearance';
 import type { AppearanceSettings } from '../appearance/appearance';
@@ -351,13 +351,8 @@ export function parseProject(source: string): DresserProject {
   // preset's come from FABRIC_PRESETS by ID (src/physics/fabricPhysics.ts).
   if (f.physics === 'textile') fabric.physics = 'textile';
   const bodyData = record(data.body) ? data.body : {};
-  const bodyMeasurements = record(bodyData.measurements) ? bodyData.measurements : {};
-  const measurements = { ...base.body.measurements };
-  for (const key of Object.keys(BODY_CONTROL_RANGES) as (keyof BodyMeasurements)[]) if (typeof bodyMeasurements[key] === 'number') measurements[key] = bodyMeasurements[key] as number;
-  const breasts = { ...base.body.breasts };
-  if (record(bodyData.breasts)) for (const key of Object.keys(breasts) as (keyof typeof breasts)[]) if (typeof bodyData.breasts[key] === 'number') breasts[key] = bodyData.breasts[key] as number;
-  // NEW (body sizes): the size the body is; an unknown size opens as Custom with the same measurements.
-  const body = sanitizeBodySettings({ measurements, breasts, color: color(bodyData.color, base.body.color), showMeasurements: bodyData.showMeasurements === true, size: bodyData.size as BodySettings['size'] });
+  // Allow only known fit fields, including the inactive mannequin's saved measurements.
+  const body = sanitizeBodySettings({ ...bodyData, color: color(bodyData.color, base.body.color) } as Partial<BodySettings>);
   const settings = record(data.simulation) ? data.simulation : {};
   return {
     schema: 'dresser-project', version: 2, name: text(data.name, base.name), templateId: text(data.templateId, 'custom'),

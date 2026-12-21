@@ -547,10 +547,8 @@ const ENGLISH_ON_PURPOSE = [
   ['WorkspacePanels', '−5 mm', 'a signed length: a number and its unit'],
   ['WorkspacePanels', '+5 mm', 'a signed length: a number and its unit'],
   ['PatternEditor2D', 'mm', 'the unit of the pattern table\'s scale bar'],
-  ['Viewport3D', 'cm', 'the unit of an ease value'],
   ['PatternImportModal', 'PDF · SVG · VAL · SM2D · VIT · SMIS · VST · SMMS', 'the file formats the importer reads'],
   ['PatternImportModal', 'mm', 'a unit symbol after a length field'],
-  ['PatternImportModal', 'cm', 'the unit column of the measurement table'],
   ...['dresser', 'current', 'subdiv-1', 'subdiv-2', 'motion', '.glb', '.mp4', '_static_'].map((text) => ['DownloadModelModal', text, 'part of the export file name, which stays English']),
   ...['512 px', '1024 px', '2048 px'].map((text) => ['DownloadModelModal', text, 'a texture size in pixels']),
 ];

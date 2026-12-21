@@ -15,13 +15,14 @@ const withCut = (project, cut) => ({ ...project,
   seamLinks: cut.seamLinks.map((seam) => ({ ...seam, reverse: seam.reverse === true })) });
 const assets = body.parseMannequinAssets(JSON.parse(await readFile(new URL('../assets/models/makehuman-female.json', import.meta.url), 'utf8')));
 // NEW: quality selects the exact production mesh spacing used by Viewport3D.
-export async function makeNedoFixture(kind = 'automatic', quality = 'balanced') {
+export async function makeNedoFixture(kind = 'automatic', quality = 'balanced', mannequinBody) {
   const gridStepMm = { preview: 36, balanced: 26, precise: 18 }[quality];
   if (!gridStepMm) throw new Error('Fixture quality must be preview, balanced, or precise.');
   const project = kind === 'automatic' || kind === 'sewn'
     ? JSON.parse(await readFile(new URL(`../examples/${kind === 'automatic' ? 'sample-auto-body' : 'sample-dress'}.dresser.json`, import.meta.url), 'utf8'))
     : kind === 'dress-v1' ? withCut(createProject(GARMENT_TEMPLATES[0].id), dressCutV1)
     : createProject(GARMENT_TEMPLATES[kind === 'tee' ? 1 : 0].id);
+  if (mannequinBody) project.body = mannequinBody;
   const geometry = body.createMannequinGeometry(assets, project.body, project.pose);
   const collider = body.buildBodyCollider(geometry);
   const state = createClothSimulationState(project.pieces, project.seamLinks, project.fabric, gridStepMm,

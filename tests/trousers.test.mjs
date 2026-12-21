@@ -84,6 +84,20 @@ test('opening the legs: slim bodies and bodies without trousers are unchanged; w
   }
 });
 
+test('male trouser panels clear NeDO initial contact checks at every mesh quality', async () => {
+  const { initialPreflight } = await sampleSourceModule('../src/engine/preflight.ts');
+  const { validateScene } = await sampleSourceModule('../src/engine/validation.ts');
+  const { pieces, seams } = sewn(), body = mannequin.DEFAULT_MALE_BODY_SETTINGS, project = createProject();
+  const geometry = mannequin.createMannequinGeometry(assets, body, 'A-pose', { openLegs: true });
+  const arranged = arrangePiecesOnBody(pieces, createBodyArrangementContext(geometry), { targetIds: pieces.map(piece => piece.id), anchor: 'legs', seams }).pieces;
+  const collider = mannequin.buildBodyCollider(geometry, body, 'A-pose');
+  for (const quality of ['preview', 'balanced', 'precise']) {
+    const { scene } = prepareCloth({ pieces: arranged, seamLinks: seams, fabric: project.fabric, settings: { ...project.simulation, quality }, heightCm: body.measurements.heightCm, collider, geometry });
+    assert.ok(initialPreflight(validateScene(scene)).ok, quality);
+  }
+  geometry.dispose();
+});
+
 test('round the opened legs each piece wraps its own leg, clear of the body and the floor, its seams starting open', () => {
   const { pieces, seams } = sewn(), body = bodyOf('40'), project = createProject();
   const geometry = mannequin.createMannequinGeometry(assets, body, 'A-pose', { openLegs: true });
